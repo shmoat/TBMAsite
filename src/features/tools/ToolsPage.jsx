@@ -7,6 +7,7 @@ const CivilTools = lazy(() => import('./CivilTools'));
 const AcademicTools = lazy(() => import('./AcademicTools'));
 const CommunityTools = lazy(() => import('./CommunityTools'));
 const MedTools = lazy(() => import('./MedTools'));
+const ImageTools = lazy(() => import('./ImageTools'));
 
 const CATEGORY_STYLES = {
   ALL: { icon: '🌟', textClass: 'text-slate-100', borderClass: 'border-slate-500', hoverBorder: 'hover:border-slate-500' },
@@ -14,7 +15,8 @@ const CATEGORY_STYLES = {
   'Civil Engineering': { icon: '🏗️', textClass: 'text-amber-400', borderClass: 'border-amber-500/50', hoverBorder: 'hover:border-amber-500/50' },
   'Calculate & Academic': { icon: '🧮', textClass: 'text-sky-400', borderClass: 'border-sky-500/50', hoverBorder: 'hover:border-sky-500/50' },
   'Community Utilities': { icon: '👥', textClass: 'text-purple-400', borderClass: 'border-purple-500/50', hoverBorder: 'hover:border-purple-500/50' },
-  'Medical & Pharmacy': { icon: '🩺', textClass: 'text-emerald-400', borderClass: 'border-emerald-500/50', hoverBorder: 'hover:border-emerald-500/50' }
+  'Medical & Pharmacy': { icon: '🩺', textClass: 'text-emerald-400', borderClass: 'border-emerald-500/50', hoverBorder: 'hover:border-emerald-500/50' },
+  'Image & Media': { icon: '🎨', textClass: 'text-rose-400', borderClass: 'border-rose-500/50', hoverBorder: 'hover:border-rose-500/50' }
 };
 
 export const TOOLS = [
@@ -46,6 +48,11 @@ export const TOOLS = [
   { id: 'renal_weight', category: 'Medical & Pharmacy', name: 'Renal & Weight Suite', icon: '🩺', desc: 'คำนวณ CrCl (Cockcroft-Gault), eGFR (CKD-EPI 2021 / Schwartz), BMI, BSA, IBW และ AdjBW' },
   { id: 'abg_electrolyte', category: 'Medical & Pharmacy', name: 'ABG & Electrolyte Analyzer', icon: '🫁', desc: "แปลผล ABG 5 ขั้น, Winter's Formula, Corrected AG/Ca/Na, Free Water Deficit และ Osmolality" },
   { id: 'drug_dose', category: 'Medical & Pharmacy', name: 'Drug Dose & Converter', icon: '💊', desc: 'คำนวณยาเด็ก (mL), อัตราหยด IV, กฎ 4-2-1, ยา High-Alert, เทียบ Steroid, Alligation และ mEq' }
+  { id: 'img_compress', category: 'Image & Media', name: 'Image Compressor', icon: '🗜️', desc: 'ย่อขนาดรูป ปรับคุณภาพ และแปลงไฟล์ JPG / WebP / PNG พร้อมเทียบขนาดก่อน-หลัง' },
+  { id: 'img_studio', category: 'Image & Media', name: 'Photo Filter & Watermark', icon: '🎞️', desc: 'แต่งโทนสี ใส่กรอบโพลารอยด์/Blue Moon และใส่ลายน้ำข้อความบนภาพ' },
+  { id: 'img_palette', category: 'Image & Media', name: 'Color Palette & Picker', icon: '🎨', desc: 'แตะดูดสีจากรูปและสกัดชุดสีเด่น 8 สีเป็น HEX / RGB / HSL / CSS Variables' },
+  { id: 'img_exif', category: 'Image & Media', name: 'EXIF Metadata Cleaner', icon: '🛡️', desc: 'ตรวจหาข้อมูลกล้อง/พิกัด GPS ที่ฝังในรูป และล้างข้อมูลลับออก 100% ก่อนแชร์' },
+  { id: 'img_art', category: 'Image & Media', name: 'Pixel & ASCII Art', icon: '👾', desc: 'แปลงรูปถ่ายเป็นภาพ Pixel Art (GameBoy / Blue Moon) หรือข้อความ ASCII Art' }
 ];
 
 export default function ToolsPage({ activeTool, onOpenTool }) {
@@ -180,6 +187,7 @@ export default function ToolsPage({ activeTool, onOpenTool }) {
               {activeMeta?.category === 'Calculate & Academic' && <AcademicTools toolId={activeTool} />}
               {activeMeta?.category === 'Community Utilities' && <CommunityTools toolId={activeTool} />}
               {activeMeta?.category === 'Medical & Pharmacy' && <MedTools toolId={activeTool} />}
+              {activeMeta?.category === 'Image & Media' && <ImageTools toolId={activeTool} />}
               {!activeMeta && <div className="py-12 text-center text-slate-400 text-xs">ไม่พบเครื่องมือที่ระบุ</div>}
             </Suspense>
           </div>
