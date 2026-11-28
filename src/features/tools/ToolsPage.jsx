@@ -47,7 +47,7 @@ export const TOOLS = [
   { id: 'currency', category: 'Community Utilities', name: 'แปลงค่าเงิน (Currency Converter)', icon: '💱', desc: 'แปลงสกุลเงินเรียลไทม์พร้อมกราฟแนวโน้ม 30 วัน อ้างอิงอัตราจากธนาคารกลาง (Frankfurter)' },
   { id: 'renal_weight', category: 'Medical & Pharmacy', name: 'Renal & Weight Suite', icon: '🩺', desc: 'คำนวณ CrCl (Cockcroft-Gault), eGFR (CKD-EPI 2021 / Schwartz), BMI, BSA, IBW และ AdjBW' },
   { id: 'abg_electrolyte', category: 'Medical & Pharmacy', name: 'ABG & Electrolyte Analyzer', icon: '🫁', desc: "แปลผล ABG 5 ขั้น, Winter's Formula, Corrected AG/Ca/Na, Free Water Deficit และ Osmolality" },
-  { id: 'drug_dose', category: 'Medical & Pharmacy', name: 'Drug Dose & Converter', icon: '💊', desc: 'คำนวณยาเด็ก (mL), อัตราหยด IV, กฎ 4-2-1, ยา High-Alert, เทียบ Steroid, Alligation และ mEq' }
+  { id: 'drug_dose', category: 'Medical & Pharmacy', name: 'Drug Dose & Converter', icon: '💊', desc: 'คำนวณยาเด็ก (mL), อัตราหยด IV, กฎ 4-2-1, ยา High-Alert, เทียบ Steroid, Alligation และ mEq' },
   { id: 'img_compress', category: 'Image & Media', name: 'Image Compressor', icon: '🗜️', desc: 'ย่อขนาดรูป ปรับคุณภาพ และแปลงไฟล์ JPG / WebP / PNG พร้อมเทียบขนาดก่อน-หลัง' },
   { id: 'img_studio', category: 'Image & Media', name: 'Photo Filter & Watermark', icon: '🎞️', desc: 'แต่งโทนสี ใส่กรอบโพลารอยด์/Blue Moon และใส่ลายน้ำข้อความบนภาพ' },
   { id: 'img_palette', category: 'Image & Media', name: 'Color Palette & Picker', icon: '🎨', desc: 'แตะดูดสีจากรูปและสกัดชุดสีเด่น 8 สีเป็น HEX / RGB / HSL / CSS Variables' },
