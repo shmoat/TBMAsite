@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import SurvivorArena from './SurvivorArena';
+import InteractiveRabbitRoom from './InteractiveRabbitRoom';
 import {
   STAGES,
   isStageUnlocked,
@@ -220,6 +221,12 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
   const [drawerTab, setDrawerTab] = useState(null); // null (hidden) | 'build' | 'tech' | 'lore' | 'food' | 'decor' | 'evo' | 'stages' | 'hangar' | 'raid'
   const [buyQty, setBuyQty] = useState(1);
   const [showSynergyTip, setShowSynergyTip] = useState(false);
+  const [lofiPlaying, setLofiPlaying] = useState(false);
+  const [onCushion, setOnCushion] = useState(false);
+  const lofiRef = useRef(false);
+  lofiRef.current = lofiPlaying;
+  const cushionRef = useRef(false);
+  cushionRef.current = onCushion;
 
   const [boostUntil, setBoostUntil] = useState(0);
   const [cometId, setCometId] = useState(0);
@@ -292,11 +299,16 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
           const nextEn = Math.min(100, prev.pet.energy + mins * 14 * (1 + dec.sleepMult));
           nextPet = { ...prev.pet, energy: nextEn, sleeping: nextEn < 100 };
         } else if (!activeRunRef.current) {
+          const moodDecay = lofiRef.current ? 0.3 : 0.6;
+          const nextEnergy = cushionRef.current
+            ? Math.min(100, prev.pet.energy + mins * 6)
+            : prev.pet.energy;
           nextPet = {
             ...prev.pet,
             hunger: Math.max(10, prev.pet.hunger - mins * 0.85),
-            mood: Math.max(15, prev.pet.mood - mins * 0.6),
-            clean: Math.max(15, prev.pet.clean - mins * 0.45)
+            mood: Math.max(15, prev.pet.mood - mins * moodDecay),
+            clean: Math.max(15, prev.pet.clean - mins * 0.45),
+            energy: nextEnergy
           };
         }
 
@@ -455,6 +467,45 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
       '#FBBF24'
     );
   };
+
+  const handleDecorReward = useCallback(({ dust = 0, stardust = 0, carrots = 0, mood = 0, clean = 0, energy = 0, xp = 0, floatTxt, floatCol, toast }) => {
+    if (floatTxt) {
+      const fid = Date.now() + Math.random();
+      setPetFloats((prev) => [
+        ...prev.slice(-8),
+        { id: fid, left: 45 + Math.random() * 10, txt: floatTxt, col: floatCol || '#38BDF8' }
+      ]);
+      setTimeout(() => setPetFloats((prev) => prev.filter((f) => f.id !== fid)), 850);
+    }
+    if (toast) showToast(toast);
+
+    let evoToast = '';
+    setState((prev) => {
+      const nextBase = {
+        ...prev,
+        dust: prev.dust + dust,
+        lifetimeDust: prev.lifetimeDust + dust,
+        stardust: prev.stardust + stardust,
+        carrots: prev.carrots + carrots,
+        pet: {
+          ...prev.pet,
+          mood: Math.min(100, prev.pet.mood + mood),
+          clean: Math.min(100, prev.pet.clean + clean),
+          energy: Math.min(100, prev.pet.energy + energy)
+        }
+      };
+      if (!xp) return nextBase;
+      const res = applyPetXp(nextBase, xp);
+      if (res.evolvedTo) evoToast = `🎉 ${res.nextPet.name} วิวัฒนาการเป็นร่าง ${res.evolvedTo.num}: ${res.evolvedTo.name}!`;
+      else if (res.leveledUp) evoToast = `⭐ ${res.nextPet.name} ขึ้นเลเวล ${res.nextPet.lv}!`;
+      return { ...nextBase, pet: res.nextPet };
+    });
+
+    if (evoToast) {
+      playSfx(stateRef.current.sound, 880, 0.12, 'triangle', 0.06);
+      showToast(evoToast);
+    }
+  }, [showToast]);
 
   const handleToggleDecor = (decorId) => {
     playSfx(state.sound, 700, 0.06, 'sine', 0.04);
@@ -723,64 +774,22 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
 
       {/* ==================== FULLSCREEN STAGE 2: MOON RABBIT ROOM ==================== */}
       {activeView === 'rabbit' && (
-        <div
-          className={`absolute inset-0 overflow-hidden transition-[filter] duration-300 ${
-            state.pet.sleeping ? 'brightness-60 saturate-75' : ''
-          }`}
-          style={{ background: 'linear-gradient(180deg, #071329 0%, #0B1B36 62%, #112647 62%, #081224 100%)' }}
-        >
-          <svg className="w-full h-full block" viewBox="0 0 960 600" preserveAspectRatio="xMidYMid slice">
-            <defs>
-              <radialGradient id="fullWinGlow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.4" />
-                <stop offset="100%" stopColor="#050811" stopOpacity="0" />
-              </radialGradient>
-              <radialGradient id="fullBlueMoon" cx="35%" cy="35%" r="65%">
-                <stop offset="0%" stopColor="#E0F2FE" />
-                <stop offset="60%" stopColor="#38BDF8" />
-                <stop offset="100%" stopColor="#0284C7" />
-              </radialGradient>
-            </defs>
-
-            {/* Giant Space Window */}
-            <rect x="270" y="64" width="420" height="220" rx="28" fill="#040814" stroke="#1E3A5F" strokeWidth="6" />
-            <circle cx="575" cy="145" r="95" fill="url(#fullWinGlow)" />
-            <circle cx="575" cy="145" r="42" fill="url(#fullBlueMoon)" />
-            <circle cx="325" cy="115" r="2.2" fill="#fff" opacity="0.85" />
-            <circle cx="385" cy="182" r="1.8" fill="#7DD3FC" opacity="0.85" />
-            <circle cx="450" cy="102" r="2.6" fill="#fff" opacity="0.9" />
-            <circle cx="495" cy="210" r="1.8" fill="#fff" opacity="0.65" />
-            <circle cx="635" cy="235" r="2.2" fill="#7DD3FC" opacity="0.8" />
-            <line x1="270" y1="174" x2="690" y2="174" stroke="#1E3A5F" strokeWidth="3" opacity="0.45" />
-            <line x1="0" y1="372" x2="960" y2="372" stroke="#1E3A5F" strokeWidth="3" />
-
-            <FullRoomDecorSvg placedDecor={state.pet.placedDecor} />
-            <ellipse cx="480" cy="466" rx="84" ry="18" fill="rgba(0,0,0,0.45)" />
-            <FullMoonRabbitSvg
-              stageNum={petStage.num}
-              sleeping={state.pet.sleeping}
-              isSad={state.pet.hunger < 28 || state.pet.mood < 35}
-              isHopping={isHopping}
-              onPat={handlePatRabbit}
-            />
-          </svg>
-
-          {/* Speech Bubble Overlay */}
-          <div className="fixed top-[74px] sm:top-20 left-1/2 -translate-x-1/2 z-20 bg-[#050811]/90 border border-sky-400 text-sky-100 px-4 py-1.5 rounded-full text-xs font-bold max-w-[90vw] truncate pointer-events-none shadow-xl">
-            {petSpeech}
-          </div>
-
-          {/* Floating Hearts / Food FX */}
-          {petFloats.map((f) => (
-            <span
-              key={f.id}
-              className="fixed z-30 font-extrabold text-xl pointer-events-none drop-shadow"
-              style={{ left: `${f.left}%`, top: '54%', color: f.col, animation: 'sanctuaryFloatUp 0.85s ease-out forwards' }}
-            >
-              {f.txt}
-            </span>
-          ))}
-        </div>
+        <InteractiveRabbitRoom
+          state={state}
+          petStage={petStage}
+          isHopping={isHopping}
+          petFloats={petFloats}
+          petSpeech={petSpeech}
+          lofiPlaying={lofiPlaying}
+          onToggleLofi={setLofiPlaying}
+          onToggleSleep={(sleepVal) =>
+            setState((prev) => ({ ...prev, pet: { ...prev.pet, sleeping: sleepVal } }))
+          }
+          onPatRabbit={handlePatRabbit}
+          onDecorReward={handleDecorReward}
+          onCushionChange={setOnCushion}
+          onShowToast={showToast}
+        />
       )}
 
       {/* ==================== FULLSCREEN STAGE 3: SURVIVOR LAUNCHPAD ==================== */}
