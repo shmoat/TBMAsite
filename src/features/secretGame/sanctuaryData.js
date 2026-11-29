@@ -114,13 +114,13 @@ export const isStageUnlocked = (state, stage) => {
 // ==================== สิ่งก่อสร้าง 8 ระดับ (สมดุลใหม่) ====================
 export const BUILDINGS = [
   { id: 'rover', name: 'หุ่นยนต์เก็บฝุ่น', icon: '🤖', baseCost: 15, baseDps: 1.0, syn: 'ขุดฝุ่นอัตโนมัติ + เพิ่มพลังคลิก (+0.35/ตัว)' },
-  { id: 'solar', name: 'แผงโซลาร์เซลล์', icon: '☀️', baseCost: 85, baseDps: 5.0, syn: 'ทุก 2 หลัง: +3% ความเร็วยิงยาน (สูงสุด +45%)' },
+  { id: 'solar', name: 'แผงโซลาร์เซลล์', icon: '☀️', baseCost: 85, baseDps: 5.0, syn: 'เพิ่มความเร็วยิงยานแบบลดหลั่น (สูงสุด +35%)' },
   { id: 'dome', name: 'โดมปลูกแครอทอวกาศ', icon: '🌱', baseCost: 240, baseDps: 16, carrotPerMin: 4.5, syn: 'ผลิตแครอทฟรี +4.5 🥕/นาที เลี้ยงน้องกระต่ายต่อเนื่อง!' },
-  { id: 'drill', name: 'สว่านขุดปล่องลึก', icon: '⛏️', baseCost: 1200, baseDps: 68, syn: 'หลังละ +10 Max HP ยาน (สูงสุด +300 HP)' },
-  { id: 'radio', name: 'สถานีวิทยุคลื่นจันทร์', icon: '📡', baseCost: 6500, baseDps: 260, syn: 'ปลดล็อกจรวดติดตาม + ดรอป Stardust +6%/หลัง' },
-  { id: 'reactor', name: 'เตาปฏิกรณ์ Helium-3', icon: '⚛️', baseCost: 32000, baseDps: 1100, syn: 'หลังละ +10% พลังโจมตียานทั้งหมด (ไม่มีเพดาน!)' },
-  { id: 'warp', name: 'ประตูวาร์ปวงโคจร', icon: '🌀', baseCost: 180000, baseDps: 5200, syn: 'หลังละ +8% โอกาสคริติคอล & +12% XP กระต่าย' },
-  { id: 'cathedral', name: 'มหาวิหารพระจันทร์สีน้ำเงิน', icon: '🏛️', baseCost: 950000, baseDps: 26000, syn: 'หลังละ +15% พลังโจมตี & +20% ผลิตฝุ่นรวม' }
+  { id: 'drill', name: 'สว่านขุดปล่องลึก', icon: '⛏️', baseCost: 1200, baseDps: 68, syn: 'เพิ่ม Max HP ยานแบบลดหลั่น (สูงสุด +220 HP)' },
+  { id: 'radio', name: 'สถานีวิทยุคลื่นจันทร์', icon: '📡', baseCost: 6500, baseDps: 260, syn: 'ปลดล็อกจรวดติดตาม + ดรอป Stardust (สูงสุด +60%)' },
+  { id: 'reactor', name: 'เตาปฏิกรณ์ Helium-3', icon: '⚛️', baseCost: 32000, baseDps: 1100, syn: 'เพิ่มพลังโจมตียานแบบลดหลั่น (สูงสุด +85%)' },
+  { id: 'warp', name: 'ประตูวาร์ปวงโคจร', icon: '🌀', baseCost: 180000, baseDps: 5200, syn: 'เพิ่มคริติคอล (สูงสุด +25%) & +12% XP กระต่าย' },
+  { id: 'cathedral', name: 'มหาวิหารพระจันทร์สีน้ำเงิน', icon: '🏛️', baseCost: 950000, baseDps: 26000, syn: 'เพิ่มพลังโจมตียาน (สูงสุด +100%) & +20% ผลิตฝุ่น' }
 ];
 
 export const TECHS = [
@@ -364,7 +364,16 @@ export const getBuyPlan = (state, b, buyQty) => {
   return { count: buyQty, cost: tot, can: state.dust >= tot };
 };
 
-export const getShipStats = (state) => {
+// ตัวคูณ Shards สำหรับโหมดต่อสู้ (นุ่มนวลกว่าฝั่ง Tycoon เพื่อไม่ให้วันช็อตทุกด่าน)
+export const getCombatShardMult = (shards = 0) => {
+  if (shards <= 10) return 1 + shards * 0.14;
+  return 2.4 + Math.log2(shards - 9) * 0.28;
+};
+
+// ค่าเชื้อเพลิง Overclock 1 รอบ (จ่ายฝุ่น 20% ขั้นต่ำ 500 ✨)
+export const getOverclockCost = (dust = 0) => Math.max(500, Math.floor(dust * 0.2));
+
+export const getShipStats = (state, isOverclock = false) => {
   const dec = getDecorBuffs(state.pet?.placedDecor);
   const mood = getMoodTier(state.pet?.mood);
   const stage = getPetStage(state.pet?.lv);
@@ -374,7 +383,15 @@ export const getShipStats = (state) => {
   const bReactor = state.buildings?.reactor || 0;
   const bWarp = state.buildings?.warp || 0;
   const bCathedral = state.buildings?.cathedral || 0;
-  const ascendedBonus = Math.max(0, (state.pet?.lv || 1) - 15) * 0.04;
+
+  // บัฟจากสิ่งก่อสร้างใช้สูตร Logarithmic Diminishing Returns + เพดานชัดเจน
+  const solarRate = Math.min(0.35, Math.log2(bSolar + 1) * 0.08);
+  const drillHp = Math.min(220, Math.floor(Math.log2(bDrill + 1) * 48));
+  const radioGreed = Math.min(0.60, Math.log2(bRadio + 1) * 0.12);
+  const reactorDmg = Math.min(0.85, Math.log2(bReactor + 1) * 0.18);
+  const warpCrit = Math.min(0.25, Math.log2(bWarp + 1) * 0.06);
+  const cathedralDmg = Math.min(1.0, Math.log2(bCathedral + 1) * 0.22);
+  const ascendedBonus = Math.min(0.8, Math.max(0, (state.pet?.lv || 1) - 15) * 0.03);
 
   let techDmg = 0;
   let techRate = 0;
@@ -388,6 +405,28 @@ export const getShipStats = (state) => {
       if (t.eff.hpRegen) techRegen += t.eff.hpRegen;
     }
   });
+
+  const ocDmg = isOverclock ? 1.25 : 1.0;
+  const ocRate = isOverclock ? 0.15 : 0;
+
+  return {
+    maxHp: 100 + (state.hangar?.hp || 0) * 28 + drillHp + dec.bonusHp,
+    dmgMult:
+      (1 + (state.hangar?.dmg || 0) * 0.16 + reactorDmg + cathedralDmg + mood.shipDmg + dec.shipDmg + techDmg + ascendedBonus) *
+      getCombatShardMult(state.shards) *
+      ocDmg,
+    fireRateMult: 1 + solarRate + dec.fireRate + techRate + ocRate,
+    speed: 195 * (1 + (state.hangar?.spd || 0) * 0.07),
+    magnet: 85 * (1 + (state.hangar?.mag || 0) * 0.30 + 0.40),
+    greedMult: 1 + (state.hangar?.greed || 0) * 0.25 + radioGreed + dec.greed + techGreed,
+    critChance: Math.min(0.75, 0.05 + (state.hangar?.crit || 0) * 0.05 + warpCrit + mood.crit + dec.crit),
+    hpRegen: dec.hpRegen + (state.hangar?.regen || 0) * 1.5 + techRegen,
+    startComet: bRadio >= 1 ? 1 : 0,
+    startLightning: state.techs?.t_lightning ? 1 : 0,
+    startCryo: state.techs?.t_cryo ? 1 : 0,
+    stage
+  };
+};
 
   return {
     maxHp: 100 + (state.hangar?.hp || 0) * 28 + Math.min(300, bDrill * 10) + dec.bonusHp,
@@ -454,14 +493,22 @@ export const loadSanctuarySave = (uid) => {
 
     const elapsedSec = Math.min(43200, Math.floor((Date.now() - (merged.lastTick || Date.now())) / 1000));
     let offline = null;
+    const elapsedSec = Math.min(43200, Math.floor((Date.now() - (merged.lastTick || Date.now())) / 1000));
+    let offline = null;
     if (elapsedSec >= 15) {
-      const dustGain = getTotalDps(merged, 0) * elapsedSec * 0.5;
-      const carrotGain = (getCarrotPerMin(merged) / 60) * elapsedSec * 0.6;
+      // คลัง Offline แบบขั้นบันได: 0–2 ชม. = 50% | 2–6 ชม. = 15% | 6–12 ชม. = 3%
+      const tier1 = Math.min(elapsedSec, 7200);
+      const tier2 = Math.max(0, Math.min(elapsedSec, 21600) - 7200);
+      const tier3 = Math.max(0, elapsedSec - 21600);
+      const effectiveSec = tier1 * 0.5 + tier2 * 0.15 + tier3 * 0.03;
+
+      const dustGain = getTotalDps(merged, 0) * effectiveSec;
+      const carrotGain = (getCarrotPerMin(merged) / 60) * effectiveSec;
       if (dustGain >= 1 || carrotGain >= 1) {
         merged.dust += dustGain;
         merged.lifetimeDust += dustGain;
         merged.carrots += carrotGain;
-        offline = { elapsedSec, dustGain, carrotGain };
+        offline = { elapsedSec, dustGain, carrotGain, capped: elapsedSec > 7200 };
       }
       const mins = elapsedSec / 60;
       if (merged.pet.sleeping) {

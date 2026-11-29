@@ -27,6 +27,7 @@ import {
   getClickPower,
   getBuyPlan,
   getShipStats,
+  getOverclockCost,
   getRaidCost,
   applyPetXp,
   loadSanctuarySave,
@@ -221,6 +222,7 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
   const [drawerTab, setDrawerTab] = useState(null); // null (hidden) | 'build' | 'tech' | 'lore' | 'food' | 'decor' | 'evo' | 'stages' | 'hangar' | 'raid'
   const [buyQty, setBuyQty] = useState(1);
   const [showSynergyTip, setShowSynergyTip] = useState(false);
+  const [useOverclock, setUseOverclock] = useState(false);
   const [lofiPlaying, setLofiPlaying] = useState(false);
   const [onCushion, setOnCushion] = useState(false);
   const lofiRef = useRef(false);
@@ -550,20 +552,32 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
 
   const handleLaunch = (isRaid) => {
     const targetStageId = state.selectedStage || STAGES[0].id;
+    const ocActive = useOverclock && state.dust >= getOverclockCost(state.dust);
+    const ocSpend = ocActive ? getOverclockCost(state.dust) : 0;
+
     if (isRaid) {
-      const cost = getRaidCost(state.raidsCleared);
-      if (state.dust < cost) return showToast('ฝุ่นดวงจันทร์ยังไม่พอเปิดประตูมิติ!');
+      const cost = getRaidCost(state.raidsCleared) + ocSpend;
+      if (state.dust < cost) return showToast('ฝุ่นดวงจันทร์ไม่พอ (ลองปิด Overclock หรือขุดเพิ่มก่อนนะ)');
       setState((prev) => ({
         ...prev,
         dust: prev.dust - cost,
         pet: { ...prev.pet, sleeping: false }
       }));
-    } else if (state.pet.sleeping) {
-      setState((prev) => ({ ...prev, pet: { ...prev.pet, sleeping: false } }));
-      showToast(`☀️ ปลุก ${state.pet.name} ขึ้นยาน Co-Pilot แล้ว!`);
+    } else {
+      if (ocActive) {
+        setState((prev) => ({
+          ...prev,
+          dust: Math.max(0, prev.dust - ocSpend),
+          pet: { ...prev.pet, sleeping: false }
+        }));
+      } else if (state.pet.sleeping) {
+        setState((prev) => ({ ...prev, pet: { ...prev.pet, sleeping: false } }));
+        showToast(`☀️ ปลุก ${state.pet.name} ขึ้นยาน Co-Pilot แล้ว!`);
+      }
     }
+    setUseOverclock(false);
     setDrawerTab(null);
-    setActiveRun({ isRaid, stageId: targetStageId });
+    setActiveRun({ isRaid, stageId: targetStageId, isOverclock: ocActive });
   };
 
   const handleArenaComplete = (result) => {
@@ -640,7 +654,9 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
   const moodTier = getMoodTier(state.pet.mood);
   const petStage = getPetStage(state.pet.lv);
   const decBuffs = getDecorBuffs(state.pet.placedDecor);
-  const shipStats = getShipStats(state);
+  const overclockCost = getOverclockCost(state.dust);
+  const canOverclock = state.dust >= overclockCost;
+  const shipStats = getShipStats(state, useOverclock && canOverclock);
   const raidCost = getRaidCost(state.raidsCleared);
   const raidPct = Math.min(100, (state.dust / raidCost) * 100);
   const selectedStageObj = STAGES.find((s) => s.id === state.selectedStage) || STAGES[0];
@@ -843,6 +859,20 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
                 )}
               </div>
             </div>
+            
+            <button
+              type="button"
+              disabled={!canOverclock}
+              onClick={() => setUseOverclock((v) => !v)}
+              className={`w-full py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 transition-colors cursor-pointer disabled:opacity-45 ${
+                useOverclock && canOverclock
+                  ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                  : 'bg-[#0B1325]/85 border-[#1E3A5F] text-slate-300 hover:border-amber-400/60'
+              }`}
+            >
+              <span>⚡ Dust Overclock รอบนี้ (+25% DMG, +15% Fire)</span>
+              <span className="font-mono text-[11px]">{useOverclock && canOverclock ? '✓ เปิดอยู่' : `✨ ${fmtNum(overclockCost)}`}</span>
+            </button>
 
             <div className="flex flex-wrap justify-center gap-2.5 w-full">
               <button
@@ -1444,6 +1474,7 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
           gameState={state}
           stageId={activeRun.stageId}
           isRaid={activeRun.isRaid}
+          isOverclock={activeRun.isOverclock}
           onComplete={handleArenaComplete}
         />
       )}
@@ -1508,8 +1539,14 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
             </p>
             <div className="font-mono text-lg font-extrabold text-amber-400">
               +{fmtNum(offlineGain.dustGain)} ✨ ฝุ่น
+              
               {offlineGain.carrotGain >= 1 && `  |  +${Math.floor(offlineGain.carrotGain)} 🥕`}
             </div>
+            {offlineGain.capped && (
+              <div className="text-[10px] text-slate-400">
+                (ระบบคลัง Offline: 2 ชม.แรก 50% • 2–6 ชม. 15% • เกิน 6 ชม. 3% เพื่อรักษาสมดุลเกม)
+              </div>
+            )}
             <button
               type="button"
               onClick={() => setOfflineGain(null)}

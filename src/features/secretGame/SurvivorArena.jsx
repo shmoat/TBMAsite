@@ -10,7 +10,7 @@ import {
   getShardMult
 } from './sanctuaryData';
 
-export default function SurvivorArena({ gameState, stageId, isRaid = false, onComplete }) {
+export default function SurvivorArena({ gameState, stageId, isRaid = false, isOverclock = false, onComplete }) {
   const canvasRef = useRef(null);
   const runRef = useRef(null);
   const onCompleteRef = useRef(onComplete);
@@ -23,12 +23,13 @@ export default function SurvivorArena({ gameState, stageId, isRaid = false, onCo
       STAGES.find((s) => s.id === (stageId || gameState.selectedStage)) || STAGES[0];
     initSnapRef.current = {
       stage: resolvedStage,
-      stats: getShipStats(gameState),
+      stats: getShipStats(gameState, isOverclock),
       shards: gameState.shards || 0,
       raidsCleared: gameState.raidsCleared || 0,
       unlockedDecor: [...(gameState.pet?.unlockedDecor || [])],
       sound: gameState.sound !== false,
-      isRaid
+      isRaid,
+      isOverclock
     };
   }
 
@@ -184,6 +185,9 @@ export default function SurvivorArena({ gameState, stageId, isRaid = false, onCo
         hp: ss.maxHp,
         maxHp: ss.maxHp,
         invuln: 0,
+        sinceHit: 5,      // ต้องไม่โดนตีครบ 3 วิ ถึงจะรีเลือดได้
+        hitStack: 0,      // นับจำนวนครั้งที่โดนรุมติดๆ กัน
+        hitStackTimer: 0,
         angle: 0,
         lv: 1,
         xp: 0,
@@ -218,6 +222,7 @@ export default function SurvivorArena({ gameState, stageId, isRaid = false, onCo
         cryo: 0,
         spawn: 0,
         bossNext: snap.isRaid ? 15 : stageObj.bossInterval,
+        miniBossNext: 60, // Endless Twin Mini-Boss ทุก 60 วิ
         regen: 0
       },
       orbitAng: 0,
@@ -334,23 +339,37 @@ export default function SurvivorArena({ gameState, stageId, isRaid = false, onCo
       return stageObj.rewardMult * waveBonus;
     };
 
-    const damagePlayer = (amount) => {
+    const damagePlayer = (rawAmount, { minPct = 0, pierceShield = false } = {}) => {
       const p = run.p;
       const cp = run.copilot;
       if (p.invuln > 0 || run.finished) return;
-      if (cp.stage >= 3 && cp.shieldReady) {
+
+      if (!pierceShield && cp.stage >= 3 && cp.shieldReady) {
         cp.shieldReady = false;
         cp.shieldCd = 16;
-        p.invuln = 0.7;
+        p.invuln = 0.65;
         run.novas.push({ x: p.x, y: p.y, r: 10, maxR: 115, life: 0.3, maxLife: 0.3, col: '#38BDF8' });
         addFloater(p.x, p.y - 24, '🛡️ BLOCKED!', '#38BDF8');
         playSfx(soundOn, 640, 0.12, 'sine', 0.05);
         return;
       }
-      p.hp -= amount;
-      p.invuln = 0.45;
+
+      // 1. บังคับดาเมจขั้นต่ำตาม % Max HP เพื่อกันการปั๊มเลือดจนเป็นอมตะ
+      const baseDmg = Math.max(rawAmount, Math.round(p.maxHp * minPct));
+      // 2. Overrun Penalty: ยืนให้มอนรุมชนติดๆ กันภายใน 2.5 วิ ดาเมจจะแรงขึ้นทีละขั้น
+      const overrunMult = 1 + p.hitStack * 0.25;
+      const finalDmg = Math.round(baseDmg * overrunMult);
+
+      p.hp -= finalDmg;
+      p.invuln = 0.42;
+      p.sinceHit = 0; // รีเซตเวลารอรีเลือด (3 วินาที)
+      p.hitStack = Math.min(4, p.hitStack + 1);
+      p.hitStackTimer = 2.5;
+
       run.shake = 8;
       spawnPart(p.x, p.y, '#F87171', 10, 160);
+      if (pierceShield) addFloater(p.x, p.y - 34, `💥 ทะลุโล่ -${finalDmg}`, '#FB7185');
+      else if (p.hitStack >= 2) addFloater(p.x, p.y - 34, `⚠️ OVERRUN ×${overrunMult.toFixed(2)}`, '#F87171');
       playSfx(soundOn, 130, 0.14, 'sawtooth', 0.055);
       if (p.hp <= 0) {
         p.hp = 0;
@@ -540,9 +559,14 @@ export default function SurvivorArena({ gameState, stageId, isRaid = false, onCo
 
       if (run.shake > 0) run.shake = Math.max(0, run.shake - dt * 28);
       if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
+      p.sinceHit += dt;
+      if (p.hitStackTimer > 0) {
+        p.hitStackTimer -= dt;
+        if (p.hitStackTimer <= 0) p.hitStack = 0;
+      }
 
-      // Passive HP Regen
-      if (ss.hpRegen > 0 && p.hp < p.maxHp) {
+      // Combat Regen Delay: รีเลือดทำงานเฉพาะตอนไม่โดนดาเมจต่อเนื่องครบ 3 วินาที
+      if (ss.hpRegen > 0 && p.hp < p.maxHp && p.sinceHit >= 3.0) {
         run.timers.regen += dt;
         if (run.timers.regen >= 1) {
           run.timers.regen -= 1;
@@ -569,16 +593,33 @@ export default function SurvivorArena({ gameState, stageId, isRaid = false, onCo
       p.x += mx * ss.speed * dt;
       p.y += my * ss.speed * dt;
 
-      // Spawning
+      // Spawning + Endless Escalation
       run.timers.spawn -= dt;
-      if (run.timers.spawn <= 0 && run.enemies.length < 95) {
+      if (run.timers.spawn <= 0 && run.enemies.length < 100) {
         spawnEnemy(false);
-        if (stageObj.endless && run.wave >= 3 && Math.random() < 0.4) spawnEnemy(false);
-        run.timers.spawn = Math.max(0.22, 1.08 - run.time * 0.0085);
+        if (stageObj.endless && run.wave >= 3 && Math.random() < 0.45) spawnEnemy(false);
+        run.timers.spawn = Math.max(0.18, 1.05 - run.time * 0.009);
       }
       if (run.time >= run.timers.bossNext && !run.boss) {
         spawnEnemy(true, run.isRaid);
         run.timers.bossNext += stageObj.bossInterval;
+      }
+      // Endless Twin Mini-Bosses ทุก 60 วินาที
+      if (stageObj.endless && run.time >= run.timers.miniBossNext) {
+        run.timers.miniBossNext += 60;
+        addFloater(p.x, p.y - 38, '⚠️ TWIN ELITE INCOMING!', '#F59E0B');
+        for (let k = 0; k < 2; k++) {
+          const ang = Math.random() * Math.PI * 2;
+          const dist = Math.hypot(W, H) * 0.5 + 30;
+          const mHp = Math.round(160 * stageObj.hpMult * (1 + run.wave * 0.35));
+          run.enemies.push({
+            x: p.x + Math.cos(ang) * dist,
+            y: p.y + Math.sin(ang) * dist,
+            r: 24, hp: mHp, maxHp: mHp, sp: 105 + Math.min(40, run.wave * 4),
+            dmg: Math.round(22 * stageObj.dmgMult), col: '#F59E0B',
+            shape: 'splitter', xp: 24, sVal: 6, flash: 0
+          });
+        }
       }
 
       // Moon Rabbit Co-Pilot Orbit & Skills (Stages 1–5)
@@ -814,7 +855,7 @@ export default function SurvivorArena({ gameState, stageId, isRaid = false, onCo
         eb.y += eb.vy * dt;
         if (Math.hypot(eb.x - p.x, eb.y - p.y) < p.r + eb.r - 2) {
           run.eBullets.splice(i, 1);
-          damagePlayer(eb.dmg);
+          damagePlayer(eb.dmg, { minPct: 0.07, pierceShield: Boolean(eb.pierceShield) });
           if (run.finished) return;
           continue;
         }
@@ -830,7 +871,8 @@ export default function SurvivorArena({ gameState, stageId, isRaid = false, onCo
 
         const distToP = Math.hypot(p.x - e.x, p.y - e.y);
         const slowed = cryoLv > 0 && distToP < cryoR + e.r;
-        const slowFactor = slowed ? Math.max(0.35, 0.72 - cryoLv * 0.06) : 1;
+        const endlessSpd = stageObj.endless && run.wave >= 4 ? Math.min(1.65, 1 + (run.wave - 3) * 0.07) : 1;
+        const slowFactor = (slowed ? Math.max(0.35, 0.72 - cryoLv * 0.06) : 1) * endlessSpd;
         const a = Math.atan2(p.y - e.y, p.x - e.x);
 
         // Shooters stop slightly at mid-range and fire plasma orbs
@@ -861,15 +903,18 @@ export default function SurvivorArena({ gameState, stageId, isRaid = false, onCo
             for (let k = 0; k < ringCnt; k++) {
               const ba = (Math.PI * 2 * k) / ringCnt + run.time;
               run.eBullets.push({
-                x: e.x, y: e.y, vx: Math.cos(ba) * 190, vy: Math.sin(ba) * 190,
-                r: 6, dmg: Math.round(e.dmg * 0.8), life: 3.6, col: e.col
+                x: e.x, y: e.y, vx: Math.cos(ba) * 195, vy: Math.sin(ba) * 195,
+                r: 6.5, dmg: Math.round(e.dmg * 0.8), life: 3.6,
+                col: k % 2 === 0 && (run.isRaid || stageObj.shardOnBoss) ? '#FF2E63' : e.col,
+                pierceShield: k % 2 === 0 && (run.isRaid || stageObj.shardOnBoss)
               });
             }
           }
         }
 
         if (distToP < e.r + p.r - 2) {
-          damagePlayer(e.dmg);
+          const minPct = e.isRaidBoss ? 0.14 : e.isBoss ? 0.10 : (stageObj.endless || stageObj.shardOnBoss ? 0.05 : 0.03);
+          damagePlayer(e.dmg, { minPct });
           if (run.finished) return;
         }
       }
