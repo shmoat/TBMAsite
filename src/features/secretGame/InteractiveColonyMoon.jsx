@@ -95,6 +95,12 @@ export default function InteractiveColonyMoon({
         @keyframes colonyBolt { 0%, 82%, 100% { opacity: 0; } 86%, 94% { opacity: 0.95; } 90% { opacity: 0.3; } }
         @keyframes colonyAurora { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         @keyframes colonyRevSpin { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+        @keyframes colonyRealComet {
+          0% { left: -210px; top: 12%; opacity: 0; transform: rotate(17deg) scale(0.92); }
+          8% { opacity: 1; }
+          88% { opacity: 1; }
+          100% { left: 108%; top: 62%; opacity: 0; transform: rotate(17deg) scale(1.05); }
+        }
       `}</style>
 
       {/* พื้นหลังหมู่ดาวเต็มจอ */}
@@ -114,17 +120,64 @@ export default function InteractiveColonyMoon({
         ))}
       </div>
 
-      {/* ดาวตกโบนัส */}
+      {/* ดาวตกโบนัสแบบสมจริง */}
       {cometId !== 0 && (
         <button
           key={cometId}
           type="button"
           onClick={onCatchComet}
-          className="absolute z-25 text-4xl cursor-pointer drop-shadow-[0_0_16px_#F59E0B]"
-          style={{ animation: 'sanctuaryComet 6.5s linear forwards' }}
+          className="absolute z-25 p-2 cursor-pointer group"
+          style={{ animation: 'colonyRealComet 6.5s linear forwards' }}
           title="แตะเพื่อรับโบนัสดาวตก!"
         >
-          🌠
+          <svg
+            width="190"
+            height="46"
+            viewBox="0 0 190 46"
+            className="overflow-visible transition-transform group-hover:scale-110"
+            style={{ filter: 'drop-shadow(0 0 10px rgba(251,191,36,0.7))' }}
+          >
+            <defs>
+              <linearGradient id="cmTailOuter" x1="0%" y1="50%" x2="100%" y2="50%">
+                <stop offset="0%" stopColor="#38BDF8" stopOpacity="0" />
+                <stop offset="45%" stopColor="#38BDF8" stopOpacity="0.28" />
+                <stop offset="82%" stopColor="#FBBF24" stopOpacity="0.72" />
+                <stop offset="100%" stopColor="#FFFBEB" stopOpacity="0.95" />
+              </linearGradient>
+              <linearGradient id="cmTailCore" x1="0%" y1="50%" x2="100%" y2="50%">
+                <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0" />
+                <stop offset="65%" stopColor="#FEF3C7" stopOpacity="0.65" />
+                <stop offset="100%" stopColor="#FFFFFF" stopOpacity="1" />
+              </linearGradient>
+              <radialGradient id="cmHeadGlow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="#FFFFFF" stopOpacity="1" />
+                <stop offset="35%" stopColor="#FDE68A" stopOpacity="0.85" />
+                <stop offset="70%" stopColor="#F59E0B" stopOpacity="0.3" />
+                <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
+              </radialGradient>
+            </defs>
+
+            {/* หางพลาสมาชั้นนอก */}
+            <path d="M 4 23 Q 88 16 164 14 L 164 32 Q 88 30 4 23 Z" fill="url(#cmTailOuter)" />
+            {/* แกนหางแสงขาวร้อน */}
+            <path d="M 46 23 Q 112 20.5 164 19.5 L 164 26.5 Q 112 25.5 46 23 Z" fill="url(#cmTailCore)" />
+
+            {/* สะเก็ดดาวร่วงตามแนวหาง */}
+            <circle cx="38" cy="21" r="1.2" fill="#BAE6FD" opacity="0.6" />
+            <circle cx="72" cy="26" r="1.5" fill="#FDE68A" opacity="0.75" />
+            <circle cx="102" cy="18" r="1.3" fill="#FFFBEB" opacity="0.8" />
+            <circle cx="126" cy="27" r="1.8" fill="#FBBF24" opacity="0.85" />
+            <circle cx="144" cy="19" r="1.4" fill="#FFFFFF" opacity="0.9" />
+
+            {/* ออร่าหัวดาวตก + แฉกแสง 4 ทิศ */}
+            <circle cx="164" cy="23" r="16" fill="url(#cmHeadGlow)" />
+            <path
+              d="M 164 7 L 165.8 21.2 L 180 23 L 165.8 24.8 L 164 39 L 162.2 24.8 L 148 23 L 162.2 21.2 Z"
+              fill="#FFFBEB"
+              opacity="0.95"
+            />
+            <circle cx="164" cy="23" r="4.2" fill="#FFFFFF" />
+          </svg>
         </button>
       )}
 

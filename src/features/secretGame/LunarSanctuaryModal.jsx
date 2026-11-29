@@ -468,7 +468,7 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
-  
+
   const handleWashRabbit = () => {
     if (state.pet.sleeping) return;
     playSfx(state.sound, 880, 0.08, 'sine', 0.045);
@@ -744,6 +744,7 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
         <InteractiveRabbitRoom
           state={state}
           petStage={petStage}
+          boostLeft={boostLeft}
           isHopping={isHopping}
           petFloats={petFloats}
           petSpeech={petSpeech}

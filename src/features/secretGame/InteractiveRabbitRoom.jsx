@@ -35,24 +35,10 @@ const COOLDOWNS = {
   telescope: 180000  // 3 นาที
 };
 
-const SparkleDot = ({ x, y }) => (
-  <g transform={`translate(${x}, ${y})`} className="pointer-events-none">
-    <circle r="9" fill="rgba(251,191,36,0.22)" />
-    <text
-      x="0"
-      y="4"
-      textAnchor="middle"
-      fontSize="13"
-      style={{ animation: 'sanctuarySparkle 1.4s ease-in-out infinite' }}
-    >
-      ✨
-    </text>
-  </g>
-);
-
 export default function InteractiveRabbitRoom({
   state,
   petStage,
+  boostLeft = 0,
   isHopping,
   petFloats,
   petSpeech,
@@ -318,8 +304,9 @@ export default function InteractiveRabbitRoom({
   const rabX = onCushion && !sleeping ? 305 : 480;
   const rabY = onCushion && !sleeping ? 442 : 452;
 
-  const roomBg =
-    lampMode === 'warm' && !sleeping
+  const roomBg = sleeping
+    ? 'linear-gradient(180deg, #02050D 0%, #050A18 62%, #070E21 62%, #030610 100%)'
+    : lampMode === 'warm'
       ? 'linear-gradient(180deg, #1B1228 0%, #2B1A33 62%, #241934 62%, #120C1F 100%)'
       : 'linear-gradient(180deg, #071329 0%, #0B1B36 62%, #112647 62%, #081224 100%)';
 
@@ -328,51 +315,284 @@ export default function InteractiveRabbitRoom({
 
   return (
     <div
-      className={`absolute inset-0 overflow-hidden transition-[filter] duration-300 ${
-        sleeping ? 'brightness-60 saturate-75' : ''
-      }`}
-      style={{ background: roomBg }}
+      className="absolute inset-0 overflow-hidden transition-[background,filter] duration-500"
+      style={{
+        background: roomBg,
+        filter: sleeping ? 'brightness(0.55) contrast(1.06) saturate(0.65)' : 'brightness(1) saturate(1)'
+      }}
     >
       <style>{`
-        @keyframes sanctuarySparkle { 0%, 100% { opacity: 0.45; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1.25); } }
+        @keyframes sanctuaryReadyGlow {
+          0%, 100% { filter: drop-shadow(0 0 5px rgba(251, 191, 36, 0.55)); }
+          50% { filter: drop-shadow(0 0 14px rgba(251, 191, 36, 1)) drop-shadow(0 0 4px rgba(254, 243, 199, 0.9)); }
+        }
+        .decor-item { transition: filter 0.2s ease; }
+        .decor-item:hover { filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.85)); }
+        .decor-ready { animation: sanctuaryReadyGlow 2s ease-in-out infinite; }
+        .decor-ready:hover { filter: drop-shadow(0 0 16px rgba(251, 191, 36, 1)); }
         @keyframes sanctuaryBotZoom { 0% { transform: translateX(0); } 35% { transform: translateX(-160px); } 75% { transform: translateX(55px); } 100% { transform: translateX(0); } }
         @keyframes sanctuaryBubble { 0% { opacity: 0.9; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-34px); } }
         @keyframes sanctuaryRugShake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
-        @keyframes sanctuaryScopeStar { 0% { left: -24px; opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { left: 108%; opacity: 0; } }
+        @keyframes sanctuaryScopeStar {
+          0% { left: -125px; opacity: 0; transform: translateY(-16px) rotate(14deg); }
+          15% { opacity: 1; }
+          85% { opacity: 1; }
+          100% { left: 112%; opacity: 0; transform: translateY(34px) rotate(14deg); }
+        }
+        @keyframes winMoonPulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+        @keyframes winMoonBolt { 0%, 82%, 100% { opacity: 0; } 86%, 94% { opacity: 0.95; } 90% { opacity: 0.3; } }
+        @keyframes winMoonRevSpin { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
       `}</style>
 
       <svg className="w-full h-full block" viewBox="0 0 960 600" preserveAspectRatio="xMidYMid slice">
         <defs>
           <radialGradient id="fullWinGlow" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.4" />
+            <stop offset="0%" stopColor={boostLeft > 0 ? '#F59E0B' : state.techs?.t_infinity ? '#C084FC' : '#38BDF8'} stopOpacity="0.45" />
             <stop offset="100%" stopColor="#050811" stopOpacity="0" />
           </radialGradient>
           <radialGradient id="fullBlueMoon" cx="35%" cy="35%" r="65%">
-            <stop offset="0%" stopColor="#E0F2FE" />
-            <stop offset="60%" stopColor="#38BDF8" />
-            <stop offset="100%" stopColor="#0284C7" />
+            <stop offset="0%" stopColor={boostLeft > 0 ? '#FEF3C7' : '#E0F2FE'} />
+            <stop offset="60%" stopColor={boostLeft > 0 ? '#F59E0B' : '#38BDF8'} />
+            <stop offset="100%" stopColor={boostLeft > 0 ? '#B45309' : '#0284C7'} />
           </radialGradient>
+          <linearGradient id="winAuroraGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.8" />
+            <stop offset="50%" stopColor="#A855F7" stopOpacity="0.6" />
+            <stop offset="100%" stopColor="#34D399" stopOpacity="0.1" />
+          </linearGradient>
+          <linearGradient id="winCathBeam" x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.75" />
+            <stop offset="65%" stopColor="#C084FC" stopOpacity="0.25" />
+            <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
+          </linearGradient>
           <radialGradient id="warmLampHalo" cx="50%" cy="50%" r="50%">
             <stop offset="0%" stopColor="#F59E0B" stopOpacity="0.35" />
             <stop offset="100%" stopColor="#F59E0B" stopOpacity="0" />
           </radialGradient>
+          <clipPath id="winFrameClip">
+            <rect x="273" y="67" width="414" height="214" rx="25" />
+          </clipPath>
+          <clipPath id="winMoonSurfClip">
+            <circle cx="575" cy="156" r="42" />
+          </clipPath>
         </defs>
 
-        {/* Space Window */}
+        {/* Space Window Frame */}
         <rect x="270" y="64" width="420" height="220" rx="28" fill="#040814" stroke="#1E3A5F" strokeWidth="6" />
-        <circle cx="575" cy="145" r="95" fill="url(#fullWinGlow)" />
-        <circle cx="575" cy="145" r="42" fill="url(#fullBlueMoon)" />
-        <circle cx="325" cy="115" r="2.2" fill="#fff" opacity="0.85" />
-        <circle cx="385" cy="182" r="1.8" fill="#7DD3FC" opacity="0.85" />
-        <circle cx="450" cy="102" r="2.6" fill="#fff" opacity="0.9" />
-        <circle cx="495" cy="210" r="1.8" fill="#fff" opacity="0.65" />
-        <circle cx="635" cy="235" r="2.2" fill="#7DD3FC" opacity="0.8" />
-        <line x1="270" y1="174" x2="690" y2="174" stroke="#1E3A5F" strokeWidth="3" opacity="0.45" />
+
+        {/* Live-Synced Blue Moon Tycoon Inside Window */}
+        {(() => {
+          const b = state.buildings || {};
+          const t = state.techs || {};
+          const MX = 575;
+          const MY = 156;
+          const MR = 42;
+          const solarAngles = [30, -30, 86, -86, 134, -134];
+          const domeAngles = [54, -54, 110, -110, 152, -152];
+          const drillAngles = [40, -40, 98, -98];
+          const radioAngles = [18, -18, 122, -122];
+          const reactorAngles = [64, -64, 118, -118];
+          const warpAngles = [45, 225, 135, 315];
+          const visRovers = Math.min(5, b.rover || 0);
+
+          return (
+            <g clipPath="url(#winFrameClip)" className="pointer-events-none">
+              {/* Background Stars */}
+              <circle cx="325" cy="115" r="2.2" fill="#fff" opacity="0.85" />
+              <circle cx="385" cy="182" r="1.8" fill="#7DD3FC" opacity="0.85" />
+              <circle cx="450" cy="102" r="2.6" fill="#fff" opacity="0.9" />
+              <circle cx="495" cy="210" r="1.8" fill="#fff" opacity="0.65" />
+              <circle cx="355" cy="235" r="1.6" fill="#BAE6FD" opacity="0.7" />
+              <circle cx="655" cy="240" r="2.0" fill="#7DD3FC" opacity="0.75" />
+
+              {/* Moon Halo */}
+              <circle
+                cx={MX}
+                cy={MY}
+                r={boostLeft > 0 ? 105 : 92}
+                fill="url(#fullWinGlow)"
+                opacity={sleeping ? 0.45 : 1}
+              />
+
+              {/* Tech: Eclipse Core / Infinity Aurora */}
+              {(t.t_eclipse_core || t.t_infinity) && (
+                <g style={{ transformOrigin: `${MX}px ${MY}px`, animation: 'sanctuarySpin 22s linear infinite' }}>
+                  <circle
+                    cx={MX} cy={MY} r={MR + 17}
+                    fill="none" stroke="url(#winAuroraGrad)"
+                    strokeWidth={t.t_infinity ? 3 : 2} strokeDasharray="34 14 20 12" opacity="0.8"
+                  />
+                  {t.t_infinity && (
+                    <circle cx={MX} cy={MY} r={MR + 24} fill="none" stroke="#FBBF24" strokeWidth="1" strokeDasharray="7 10" opacity="0.75" />
+                  )}
+                </g>
+              )}
+
+              {/* Tech: Quantum Overclock Ring */}
+              {t.t_overclock && (
+                <g style={{ transformOrigin: `${MX}px ${MY}px`, animation: 'winMoonRevSpin 9s linear infinite' }}>
+                  <circle cx={MX} cy={MY} r={MR + 31} fill="none" stroke="#38BDF8" strokeWidth="1" strokeDasharray="5 9" opacity="0.6" />
+                </g>
+              )}
+
+              {/* Tech: Cryo Field Ring */}
+              {t.t_cryo && (
+                <g style={{ transformOrigin: `${MX}px ${MY}px`, animation: 'sanctuarySpin 34s linear infinite' }}>
+                  <circle cx={MX} cy={MY} r={MR + 11} fill="rgba(186,230,253,0.06)" stroke="#BAE6FD" strokeWidth="1.2" strokeDasharray="3 5" opacity="0.7" />
+                </g>
+              )}
+
+              {/* Building: Orbiting Warp Gates */}
+              {(b.warp || 0) > 0 && (
+                <g style={{ transformOrigin: `${MX}px ${MY}px`, animation: `sanctuarySpin ${t.t_overclock ? 22 : 38}s linear infinite` }}>
+                  {warpAngles.slice(0, Math.min(4, b.warp)).map((deg, idx) => (
+                    <g key={idx} transform={`rotate(${deg} ${MX} ${MY}) translate(${MX}, ${MY - MR - 36})`}>
+                      <circle r="5.5" fill="rgba(126,34,206,0.45)" stroke="#C084FC" strokeWidth="1.2" />
+                      <circle r="2" fill="#FFFFFF" />
+                    </g>
+                  ))}
+                </g>
+              )}
+
+              {/* Buildings on Moon Surface */}
+              {/* 🏛️ Cathedral + Sky Beam */}
+              {(b.cathedral || 0) > 0 && (
+                <g transform={`translate(${MX}, ${MY - MR})`}>
+                  <polygon
+                    points="-5,-11 5,-11 13,-56 -13,-56"
+                    fill="url(#winCathBeam)"
+                    style={{ animation: 'winMoonPulse 3.2s ease-in-out infinite' }}
+                  />
+                  <rect x="-8" y="-4" width="16" height="5" rx="1" fill="#0F2547" stroke="#38BDF8" strokeWidth="0.9" />
+                  <path d="M -7 -4 Q 0 -14 7 -4 Z" fill="#1E3A5F" stroke="#7DD3FC" strokeWidth="0.9" />
+                  <circle cx="0" cy="-14" r="2.5" fill="#FBBF24" />
+                </g>
+              )}
+
+              {/* ☀️ Solar Panels */}
+              {solarAngles.slice(0, Math.min(solarAngles.length, b.solar || 0)).map((deg, idx) => (
+                <g key={`ws-${idx}`} transform={`rotate(${deg} ${MX} ${MY}) translate(${MX}, ${MY - MR})`}>
+                  <line x1="0" y1="1" x2="0" y2="-4" stroke="#94A3B8" strokeWidth="1.2" />
+                  <rect x="-4.5" y="-6.5" width="9" height="3.2" rx="0.8" fill="#0369A1" stroke="#7DD3FC" strokeWidth="0.7" />
+                </g>
+              ))}
+
+              {/* 🌱 Carrot Domes */}
+              {domeAngles.slice(0, Math.min(domeAngles.length, b.dome || 0)).map((deg, idx) => (
+                <g key={`wd-${idx}`} transform={`rotate(${deg} ${MX} ${MY}) translate(${MX}, ${MY - MR + 1})`}>
+                  <path
+                    d="M -4.5 0 A 4.5 4.5 0 0 1 4.5 0 Z"
+                    fill={t.t_dome1 ? 'rgba(52,211,153,0.6)' : 'rgba(16,185,129,0.4)'}
+                    stroke={t.t_dome1 ? '#FDE68A' : '#6EE7B7'}
+                    strokeWidth="0.8"
+                  />
+                </g>
+              ))}
+
+              {/* ⛏️ Deep Drills */}
+              {drillAngles.slice(0, Math.min(drillAngles.length, b.drill || 0)).map((deg, idx) => (
+                <g key={`wdr-${idx}`} transform={`rotate(${deg} ${MX} ${MY}) translate(${MX}, ${MY - MR + 1})`}>
+                  <polygon points="-2.5,1 -1.2,-7 1.2,-7 2.5,1" fill="#334155" stroke="#F59E0B" strokeWidth="0.7" />
+                  <circle cx="0" cy="-7.5" r="1.2" fill="#F87171" style={{ animation: 'winMoonPulse 1.2s infinite' }} />
+                </g>
+              ))}
+
+              {/* 📡 Radio Dishes */}
+              {radioAngles.slice(0, Math.min(radioAngles.length, b.radio || 0)).map((deg, idx) => (
+                <g key={`wr-${idx}`} transform={`rotate(${deg} ${MX} ${MY}) translate(${MX}, ${MY - MR + 1})`}>
+                  <line x1="0" y1="1" x2="0" y2="-6" stroke="#94A3B8" strokeWidth="1" />
+                  <path d="M -3.5 -7 Q 0 -3.5 3.5 -7" fill="none" stroke="#E2E8F0" strokeWidth="1.2" />
+                  <circle cx="0" cy="-8.5" r="1.2" fill="#38BDF8" style={{ animation: 'winMoonPulse 1.8s infinite' }} />
+                </g>
+              ))}
+
+              {/* Main Moon Body */}
+              <circle
+                cx={MX} cy={MY} r={MR}
+                fill="url(#fullBlueMoon)"
+                stroke={boostLeft > 0 ? '#FDE68A' : '#38BDF8'}
+                strokeWidth="1"
+              />
+
+              {/* Surface Craters + AI Circuit + Reactors */}
+              <g clipPath="url(#winMoonSurfClip)">
+                <circle cx={MX - 14} cy={MY - 12} r="7" fill="rgba(7,30,61,0.26)" />
+                <circle cx={MX + 16} cy={MY - 3} r="5" fill="rgba(7,30,61,0.24)" />
+                <circle cx={MX - 8} cy={MY + 16} r="9" fill="rgba(7,30,61,0.26)" />
+
+                {t.t_ai && (
+                  <g stroke="#7DD3FC" strokeWidth="0.7" fill="none" opacity="0.45">
+                    <polygon points={`${MX},${MY - 26} ${MX + 22},${MY - 13} ${MX + 22},${MY + 13} ${MX},${MY + 26} ${MX - 22},${MY + 13} ${MX - 22},${MY - 13}`} />
+                    <line x1={MX} y1={MY - 42} x2={MX} y2={MY + 42} />
+                    <line x1={MX - 42} y1={MY} x2={MX + 42} y2={MY} />
+                  </g>
+                )}
+
+                {reactorAngles.slice(0, Math.min(reactorAngles.length, b.reactor || 0)).map((deg, idx) => (
+                  <g key={`wre-${idx}`} transform={`rotate(${deg} ${MX} ${MY}) translate(${MX}, ${MY - MR + 6})`}>
+                    <circle r="3.5" fill="rgba(192,132,252,0.5)" style={{ animation: 'winMoonPulse 1.5s infinite' }} />
+                    <circle r="1.8" fill="#E0F2FE" />
+                  </g>
+                ))}
+              </g>
+
+              {/* 🤖 Orbiting Mini Rovers */}
+              {visRovers > 0 && (
+                <g style={{ transformOrigin: `${MX}px ${MY}px`, animation: `sanctuarySpin ${t.t_rover1 ? 18 : 30}s linear infinite` }}>
+                  {Array.from({ length: visRovers }, (_, i) => {
+                    const deg = (360 / visRovers) * i + 12;
+                    return (
+                      <g key={`wrov-${i}`} transform={`rotate(${deg} ${MX} ${MY}) translate(${MX}, ${MY - MR - 1.5})`}>
+                        {t.t_rover1 && <ellipse cx="0" cy="1" rx="3.5" ry="1.2" fill="#38BDF8" opacity="0.75" />}
+                        <rect x="-2.4" y="-2.5" width="4.8" height="2.4" rx="0.8" fill="#F1F5F9" />
+                      </g>
+                    );
+                  })}
+                </g>
+              )}
+
+              {/* Tech: Chain Lightning Arcs */}
+              {t.t_lightning && (
+                <g stroke="#7DD3FC" strokeWidth="1.1" fill="none" strokeLinecap="round">
+                  <polyline points={`${MX - 36},${MY - 18} ${MX - 26},${MY - 26} ${MX - 22},${MY - 21} ${MX - 10},${MY - 38}`} style={{ animation: 'winMoonBolt 2.6s infinite' }} />
+                  <polyline points={`${MX + 10},${MY - 38} ${MX + 22},${MY - 28} ${MX + 26},${MY - 32} ${MX + 38},${MY - 14}`} style={{ animation: 'winMoonBolt 3.1s infinite 1.2s' }} />
+                </g>
+              )}
+
+              {/* Tech: Stardust Motes */}
+              {t.t_star_mine && (
+                <g>
+                  {[20, 75, 130, 200, 265, 320].map((deg, idx) => (
+                    <g key={`wsm-${idx}`} transform={`rotate(${deg} ${MX} ${MY}) translate(${MX}, ${MY - MR - 9 - (idx % 2) * 5})`}>
+                      <circle r="1.2" fill="#FBBF24" style={{ animation: `winMoonPulse 2s infinite ${idx * 0.3}s` }} />
+                    </g>
+                  ))}
+                </g>
+              )}
+
+              {/* Window Glass Divider */}
+              <line x1="270" y1="174" x2="690" y2="174" stroke="#1E3A5F" strokeWidth="3" opacity="0.45" />
+            </g>
+          );
+        })()}
+
         <line x1="0" y1="372" x2="960" y2="372" stroke="#1E3A5F" strokeWidth="3" />
 
         {/* Warm Lamp Ambient Glow */}
         {lampMode === 'warm' && !sleeping && placed.includes('lamp') && (
           <circle cx="160" cy="222" r="210" fill="url(#warmLampHalo)" className="pointer-events-none" />
+        )}
+        {/* Night Dimming Veil When Sleeping */}
+        {sleeping && (
+          <rect
+            x="0"
+            y="0"
+            width="960"
+            height="600"
+            fill="#020617"
+            opacity="0.42"
+            className="pointer-events-none"
+          />
         )}
 
         {/* ==================== 10 INTERACTIVE ROOM DECORS ==================== */}
@@ -380,6 +600,7 @@ export default function InteractiveRabbitRoom({
         {placed.includes('rug') && (
           <g
             onClick={handleRug}
+            className={isReady('rug') && !rugShake ? 'decor-ready' : 'decor-item'}
             style={{
               cursor: 'pointer',
               animation: rugShake ? 'sanctuaryRugShake 0.22s ease-in-out 2' : undefined
@@ -387,7 +608,6 @@ export default function InteractiveRabbitRoom({
           >
             <title>🌌 พรมดาวตก — แตะเพื่อสะบัดเก็บฝุ่นดวงจันทร์</title>
             <ellipse cx="480" cy="468" rx="185" ry="38" fill="#172554" stroke="#38BDF8" strokeWidth="2.5" strokeDasharray="10 6" opacity="0.88" />
-            {isReady('rug') && <SparkleDot x="605" y="458" />}
           </g>
         )}
 
@@ -397,15 +617,28 @@ export default function InteractiveRabbitRoom({
             <title>🌙 โคมไฟพระจันทร์เสี้ยว — แตะเพื่อสลับแสงห้อง / ปิดไฟเข้านอน</title>
             <rect x="130" y="190" width="60" height="230" fill="transparent" />
             <line x1="160" y1="410" x2="160" y2="235" stroke="#64748B" strokeWidth="5" />
-            <circle cx="160" cy="222" r="34" fill={lampMode === 'warm' ? 'rgba(251,146,60,0.38)' : 'rgba(245,158,11,0.22)'} />
-            <path d="M 167 202 A 20 20 0 1 0 167 242 A 15 15 0 1 1 167 202 Z" fill={lampMode === 'warm' ? '#FB923C' : '#FBBF24'} />
+            <circle
+              cx="160"
+              cy="222"
+              r={sleeping ? 24 : 34}
+              fill={sleeping ? 'rgba(56,189,248,0.10)' : lampMode === 'warm' ? 'rgba(251,146,60,0.38)' : 'rgba(245,158,11,0.22)'}
+            />
+            <path
+              d="M 167 202 A 20 20 0 1 0 167 242 A 15 15 0 1 1 167 202 Z"
+              fill={sleeping ? '#94A3B8' : lampMode === 'warm' ? '#FB923C' : '#FBBF24'}
+              opacity={sleeping ? 0.55 : 1}
+            />
             <ellipse cx="160" cy="414" rx="26" ry="7" fill="#334155" />
           </g>
         )}
 
         {/* 3. BONSAI */}
         {placed.includes('bonsai') && (
-          <g onClick={handleBonsai} style={{ cursor: 'pointer' }}>
+          <g
+            onClick={handleBonsai}
+            className={isReady('bonsai') ? 'decor-ready' : 'decor-item'}
+            style={{ cursor: 'pointer' }}
+          >
             <title>🪴 บอนไซเรืองแสง — แตะเพื่อรดน้ำเก็บแครอททอง</title>
             <rect x="730" y="260" width="90" height="125" fill="transparent" />
             <rect x="742" y="346" width="58" height="32" rx="6" fill="#92400E" stroke="#D97706" strokeWidth="2" />
@@ -416,7 +649,6 @@ export default function InteractiveRabbitRoom({
             {bonsaiWater && (
               <text x="772" y="265" textAnchor="middle" fontSize="18" style={{ animation: 'sanctuaryBubble 0.8s ease-out forwards' }}>💧</text>
             )}
-            {isReady('bonsai') && <SparkleDot x="772" y="262" />}
           </g>
         )}
 
@@ -454,7 +686,11 @@ export default function InteractiveRabbitRoom({
 
         {/* 6. TELESCOPE */}
         {placed.includes('telescope') && (
-          <g onClick={handleTelescope} style={{ cursor: 'pointer' }}>
+          <g
+            onClick={handleTelescope}
+            className={isReady('telescope') ? 'decor-ready' : 'decor-item'}
+            style={{ cursor: 'pointer' }}
+          >
             <title>🔭 กล้องโทรทรรศน์ดูโลก — แตะเพื่อส่องดูท้องฟ้าและจับดาวตก</title>
             <rect x="735" y="380" width="90" height="115" fill="transparent" />
             <line x1="775" y1="418" x2="750" y2="490" stroke="#94A3B8" strokeWidth="4" />
@@ -463,7 +699,6 @@ export default function InteractiveRabbitRoom({
               <rect x="-38" y="-10" width="74" height="20" rx="5" fill="#E2E8F0" stroke="#38BDF8" strokeWidth="2" />
               <rect x="30" y="-13" width="13" height="26" rx="3" fill="#0284C7" />
             </g>
-            {isReady('telescope') && <SparkleDot x="802" y="384" />}
           </g>
         )}
 
@@ -490,6 +725,7 @@ export default function InteractiveRabbitRoom({
         {placed.includes('bot') && (
           <g
             onClick={handleBot}
+            className={isReady('bot') && !botRunning ? 'decor-ready' : 'decor-item'}
             style={{
               cursor: 'pointer',
               animation: botRunning ? 'sanctuaryBotZoom 3.5s ease-in-out' : undefined
@@ -501,13 +737,16 @@ export default function InteractiveRabbitRoom({
             <circle cx="665" cy="440" r="4" fill={botRunning ? '#FBBF24' : '#34D399'} />
             <line x1="657" y1="424" x2="657" y2="410" stroke="#38BDF8" strokeWidth="3" />
             <circle cx="657" cy="406" r="5" fill="#F59E0B" />
-            {isReady('bot') && !botRunning && <SparkleDot x="657" y="388" />}
           </g>
         )}
 
         {/* 10. GALAXY FISHBOWL */}
         {placed.includes('fish') && (
-          <g onClick={handleFish} style={{ cursor: 'pointer' }}>
+          <g
+            onClick={handleFish}
+            className={isReady('fish') ? 'decor-ready' : 'decor-item'}
+            style={{ cursor: 'pointer' }}
+          >
             <title>🐟 โหลปลากาแล็กซี — แตะเพื่อให้อาหารปลา</title>
             <circle cx="242" cy="364" r="30" fill="rgba(56,189,248,0.22)" stroke="#7DD3FC" strokeWidth="2.5" />
             <path d="M 220 370 Q 242 360 264 370 A 25 25 0 0 1 220 370 Z" fill="rgba(14,165,233,0.45)" />
@@ -521,7 +760,6 @@ export default function InteractiveRabbitRoom({
                 <circle cx="250" cy="342" r="4" fill="#7DD3FC" style={{ animation: 'sanctuaryBubble 1.1s ease-out forwards' }} />
               </>
             )}
-            {isReady('fish') && <SparkleDot x="242" y="324" />}
           </g>
         )}
 
@@ -554,7 +792,16 @@ export default function InteractiveRabbitRoom({
               <>
                 <path d="M 220 198 Q 226 203 232 198" stroke="#0F172A" strokeWidth="2.5" fill="none" strokeLinecap="round" />
                 <path d="M 248 198 Q 254 203 260 198" stroke="#0F172A" strokeWidth="2.5" fill="none" strokeLinecap="round" />
-                <text x="278" y="162" fill="#7DD3FC" fontSize="14" fontWeight="bold">Zzz</text>
+                <text
+                  x="278"
+                  y="162"
+                  fill="#93C5FD"
+                  fontSize="14"
+                  fontWeight="bold"
+                  style={{ animation: 'sanctuaryBreathe 2.4s ease-in-out infinite' }}
+                >
+                  Zzz
+                </text>
               </>
             ) : isSad ? (
               <>
@@ -611,7 +858,7 @@ export default function InteractiveRabbitRoom({
 
       {/* Hint under room */}
       <div className="fixed bottom-[76px] left-1/2 -translate-x-1/2 z-20 bg-[#050811]/75 border border-[#1E3A5F] text-slate-300 px-3 py-1 rounded-full text-[10px] pointer-events-none whitespace-nowrap">
-        💡 แตะของแต่งห้องที่มีประกาย ✨ หรือแผ่นเสียง/โคมไฟ/กล้อง เพื่อโต้ตอบได้เลย!
+        💡 แตะของแต่งห้องที่เรืองแสงสีทอง หรือแผ่นเสียง/โคมไฟ/กล้อง เพื่อโต้ตอบได้เลย!
       </div>
 
       {/* Floating FX */}
@@ -656,11 +903,40 @@ export default function InteractiveRabbitRoom({
                   key={scopeStar.id}
                   type="button"
                   onClick={handleCatchScopeStar}
-                  className="absolute z-20 text-3xl cursor-pointer drop-shadow-[0_0_12px_#F59E0B]"
+                  className="absolute z-20 p-1.5 cursor-pointer"
                   style={{ top: `${scopeStar.top}%`, animation: 'sanctuaryScopeStar 2.8s linear forwards' }}
                   title="แตะจับดาวตก!"
                 >
-                  🌠
+                  <svg
+                    width="110"
+                    height="28"
+                    viewBox="0 0 110 28"
+                    className="overflow-visible"
+                    style={{ filter: 'drop-shadow(0 0 8px rgba(56,189,248,0.85))' }}
+                  >
+                    <defs>
+                      <linearGradient id="scopeTailOuter" x1="0%" y1="50%" x2="100%" y2="50%">
+                        <stop offset="0%" stopColor="#38BDF8" stopOpacity="0" />
+                        <stop offset="55%" stopColor="#7DD3FC" stopOpacity="0.45" />
+                        <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.95" />
+                      </linearGradient>
+                      <radialGradient id="scopeHeadGlow" cx="50%" cy="50%" r="50%">
+                        <stop offset="0%" stopColor="#FFFFFF" stopOpacity="1" />
+                        <stop offset="45%" stopColor="#BAE6FD" stopOpacity="0.75" />
+                        <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
+                      </radialGradient>
+                    </defs>
+                    <path d="M 2 14 Q 52 10.5 94 10 L 94 18 Q 52 17.5 2 14 Z" fill="url(#scopeTailOuter)" />
+                    <path d="M 32 14 Q 65 12.8 94 12.3 L 94 15.7 Q 65 15.2 32 14 Z" fill="#FFFFFF" opacity="0.9" />
+                    <circle cx="54" cy="12" r="1" fill="#E0F2FE" opacity="0.8" />
+                    <circle cx="74" cy="16.5" r="1.2" fill="#FDE68A" opacity="0.85" />
+                    <circle cx="94" cy="14" r="10" fill="url(#scopeHeadGlow)" />
+                    <path
+                      d="M 94 5 L 95.1 12.9 L 103 14 L 95.1 15.1 L 94 23 L 92.9 15.1 L 85 14 L 92.9 12.9 Z"
+                      fill="#FFFFFF"
+                    />
+                    <circle cx="94" cy="14" r="2.6" fill="#FFFFFF" />
+                  </svg>
                 </button>
               )}
             </div>
