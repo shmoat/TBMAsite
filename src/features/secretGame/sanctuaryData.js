@@ -428,24 +428,6 @@ export const getShipStats = (state, isOverclock = false) => {
   };
 };
 
-  return {
-    maxHp: 100 + (state.hangar?.hp || 0) * 28 + Math.min(300, bDrill * 10) + dec.bonusHp,
-    dmgMult:
-      (1 + (state.hangar?.dmg || 0) * 0.18 + bReactor * 0.10 + bCathedral * 0.15 + mood.shipDmg + dec.shipDmg + techDmg + ascendedBonus) *
-      getShardMult(state.shards),
-    fireRateMult: 1 + Math.min(0.45, Math.floor(bSolar / 2) * 0.03) + dec.fireRate + techRate,
-    speed: 195 * (1 + (state.hangar?.spd || 0) * 0.07),
-    magnet: 85 * (1 + (state.hangar?.mag || 0) * 0.30 + 0.40),
-    greedMult: 1 + (state.hangar?.greed || 0) * 0.25 + bRadio * 0.06 + dec.greed + techGreed,
-    critChance: Math.min(0.85, 0.05 + (state.hangar?.crit || 0) * 0.05 + bWarp * 0.08 + mood.crit + dec.crit),
-    hpRegen: dec.hpRegen + (state.hangar?.regen || 0) * 1.5 + techRegen,
-    startComet: bRadio >= 1 ? 1 : 0,
-    startLightning: state.techs?.t_lightning ? 1 : 0,
-    startCryo: state.techs?.t_cryo ? 1 : 0,
-    stage
-  };
-};
-
 export const getRaidCost = (raidsCleared = 0) => Math.floor(12000 * Math.pow(2.3, raidsCleared));
 
 export const applyPetXp = (state, baseAmount) => {
@@ -491,8 +473,6 @@ export const loadSanctuarySave = (uid) => {
       pet: { ...base.pet, ...(parsed.pet || {}) }
     };
 
-    const elapsedSec = Math.min(43200, Math.floor((Date.now() - (merged.lastTick || Date.now())) / 1000));
-    let offline = null;
     const elapsedSec = Math.min(43200, Math.floor((Date.now() - (merged.lastTick || Date.now())) / 1000));
     let offline = null;
     if (elapsedSec >= 15) {
