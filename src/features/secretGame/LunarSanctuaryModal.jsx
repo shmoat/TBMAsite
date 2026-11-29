@@ -777,6 +777,19 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
           onLaunch={handleLaunch}
           onOpenDrawer={toggleDrawer}
           onSelectStage={(stageId) => setState((prev) => ({ ...prev, selectedStage: stageId }))}
+          onBuyHangar={(item) => {
+            const lv = state.hangar?.[item.id] || 0;
+            if (lv >= item.max) return;
+            const cost = getHangarCost(item, lv);
+            if (state.stardust < cost) return showToast('⭐ Stardust ไม่พอ ลุย Survivor เพื่อสะสมเพิ่มนะ');
+            playSfx(state.sound, 780, 0.08, 'triangle', 0.05);
+            setState((prev) => ({
+              ...prev,
+              stardust: prev.stardust - cost,
+              hangar: { ...prev.hangar, [item.id]: (prev.hangar?.[item.id] || 0) + 1 }
+            }));
+            showToast(`🛠️ อัปเกรด ${item.name} เป็น Lv.${lv + 1} แล้ว!`);
+          }}
           onGoToRabbit={() => switchView('rabbit')}
           onShowToast={showToast}
         />

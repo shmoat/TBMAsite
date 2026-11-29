@@ -1,6 +1,8 @@
 import React, { useState, useRef } from 'react';
 import {
   STAGES,
+  HANGAR_SHOP,
+  getHangarCost,
   isStageUnlocked,
   getRaidCost,
   fmtNum,
@@ -50,6 +52,7 @@ export default function InteractiveCockpitHangar({
   onLaunch,
   onOpenDrawer,
   onSelectStage,
+  onBuyHangar,
   onGoToRabbit,
   onShowToast
 }) {
@@ -60,6 +63,7 @@ export default function InteractiveCockpitHangar({
   const canRaid = state.dust >= raidCost;
 
   const [activeHolo, setActiveHolo] = useState(null); // null | 'copilot' | 'ship' | 'weapons'
+  const [showHangarPopup, setShowHangarPopup] = useState(false);
   const [isFiringTest, setIsFiringTest] = useState(false);
   const [scanPulse, setScanPulse] = useState(false);
   const [statusBanner, setStatusBanner] = useState('');
@@ -918,7 +922,8 @@ export default function InteractiveCockpitHangar({
                   type="button"
                   onClick={() => {
                     setActiveHolo(null);
-                    onOpenDrawer?.('hangar');
+                    setShowHangarPopup(true);
+                    playSfx(soundOn, 700, 0.07, 'sine', 0.04);
                   }}
                   className="flex-1 py-2 rounded-xl bg-sky-400 hover:bg-sky-300 text-[#050811] font-extrabold text-xs cursor-pointer transition-colors"
                 >
@@ -1136,6 +1141,81 @@ export default function InteractiveCockpitHangar({
           🌑 RAID
         </button>
       </div>
+      {/* ==================== CENTER POP-UP: SHIP HANGAR UPGRADES ==================== */}
+      {showHangarPopup && (
+        <div
+          onClick={() => setShowHangarPopup(false)}
+          className="fixed inset-0 z-[170] bg-[#040710]/85 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md max-h-[82vh] flex flex-col bg-[#0B1325] border border-sky-400 rounded-3xl p-5 shadow-[0_0_45px_rgba(56,189,248,0.3)] space-y-3"
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between gap-2 border-b border-[#1E3A5F] pb-3 shrink-0">
+              <div>
+                <div className="text-[10px] font-mono text-sky-400 tracking-wider">HANGAR // SHIP UPGRADES</div>
+                <h3 className="font-extrabold text-base text-white">🛠️ อัปเกรดยาน Blue Moon Mk.I</h3>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="px-2.5 py-1 rounded-full bg-[#050811] border border-amber-400/40 font-mono text-xs font-extrabold text-amber-300 tabular-nums">
+                  ⭐ {fmtNum(state.stardust)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowHangarPopup(false)}
+                  className="w-8 h-8 rounded-xl bg-[#050811] border border-[#1E3A5F] text-slate-300 hover:text-white font-bold cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            {/* Upgrade List */}
+            <div className="overflow-y-auto space-y-2 pr-1">
+              {HANGAR_SHOP.map((item) => {
+                const lv = state.hangar?.[item.id] || 0;
+                const isMax = lv >= item.max;
+                const cost = getHangarCost(item, lv);
+                const canBuy = !isMax && state.stardust >= cost;
+
+                return (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-2.5 bg-[#050811]/90 border border-[#1E3A5F] hover:border-sky-400/50 rounded-2xl p-3 transition-colors"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-base">{item.icon}</span>
+                        <span className="font-extrabold text-xs text-white">{item.name}</span>
+                        <span className="px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/30 font-mono text-[10px] font-bold text-sky-300">
+                          Lv.{lv}{item.max < 99 ? `/${item.max}` : ''}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-0.5 leading-snug">{item.desc}</div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={!canBuy}
+                      onClick={() => onBuyHangar?.(item)}
+                      className={`shrink-0 min-w-[82px] py-2 px-3 rounded-xl font-mono font-extrabold text-xs cursor-pointer transition-colors ${
+                        isMax
+                          ? 'bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 cursor-default'
+                          : canBuy
+                            ? 'bg-sky-400 hover:bg-sky-300 text-[#050811] shadow-[0_0_14px_rgba(56,189,248,0.4)]'
+                            : 'bg-slate-800/80 text-slate-500 border border-[#1E3A5F] cursor-not-allowed'
+                      }`}
+                    >
+                      {isMax ? 'MAX' : `⭐ ${fmtNum(cost)}`}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

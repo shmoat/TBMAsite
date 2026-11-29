@@ -185,10 +185,11 @@ export default function SurvivorArena({ gameState, stageId, isRaid = false, isOv
         hp: ss.maxHp,
         maxHp: ss.maxHp,
         invuln: 0,
-        sinceHit: 5,      // ต้องไม่โดนตีครบ 3 วิ ถึงจะรีเลือดได้
-        hitStack: 0,      // นับจำนวนครั้งที่โดนรุมติดๆ กัน
+        sinceHit: 5,
+        hitStack: 0,
         hitStackTimer: 0,
-        angle: 0,
+        angle: -Math.PI / 2,
+        thrust: 0.25, // ระดับเปลวไฟไอพ่น (0.25 ตอนลอยนิ่ง -> 1.0 ตอนเร่งเครื่อง)
         lv: 1,
         xp: 0,
         xpNext: 12
@@ -589,7 +590,16 @@ export default function SurvivorArena({ gameState, stageId, isRaid = false, isOv
         mx = joy.dx;
         my = joy.dy;
       }
-      if (Math.hypot(mx, my) > 0.05) p.angle = Math.atan2(my, mx);
+      const isMoving = Math.hypot(mx, my) > 0.05;
+      if (isMoving) {
+        // หมุนหัวยานอย่างนุ่มนวลตามทิศที่บังคับ
+        const targetAng = Math.atan2(my, mx);
+        let diff = targetAng - p.angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        p.angle += diff * Math.min(1, dt * 16);
+      }
+      p.thrust += ((isMoving ? 1 : 0.25) - p.thrust) * Math.min(1, dt * 12);
       p.x += mx * ss.speed * dt;
       p.y += my * ss.speed * dt;
 
@@ -995,6 +1005,167 @@ export default function SurvivorArena({ gameState, stageId, isRaid = false, isOv
       }
     };
 
+    const drawBlueMoonShip = (ctx, p, cp, time, isOverclock) => {
+      const thrust = p.thrust ?? 0.3;
+      const flick = 0.86 + Math.sin(time * 44) * 0.16;
+
+      ctx.save();
+      ctx.translate(p.x, p.y);
+
+      // 1. วงแหวนโล่แสงจันทร์จากน้องกระต่าย Co-Pilot (ร่าง 3+)
+      if (cp.stage >= 3) {
+        if (cp.shieldReady) {
+          ctx.save();
+          ctx.rotate(time * 1.3);
+          ctx.beginPath();
+          ctx.arc(0, 0, 26, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+          ctx.fill();
+          ctx.setLineDash([8, 5]);
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.restore();
+        } else {
+          // เกจคูลดาวน์โล่กำลังชาร์จ (หมุนเต็มวงใน 16 วิ)
+          const pct = Math.max(0, Math.min(1, 1 - cp.shieldCd / 16));
+          ctx.beginPath();
+          ctx.arc(0, 0, 25, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct);
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+        }
+      }
+
+      // 2. ออร่าสีทองเมื่อเปิด Dust Overclock
+      if (isOverclock) {
+        ctx.save();
+        ctx.rotate(-time * 2.2);
+        ctx.beginPath();
+        ctx.arc(0, 0, 22, 0, Math.PI * 2);
+        ctx.setLineDash([5, 7]);
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // เอฟเฟกต์กะพริบช่วงอมตะหลังโดนชน
+      if (p.invuln > 0 && Math.floor(p.invuln * 18) % 2 === 0) {
+        ctx.globalAlpha = 0.42;
+      }
+
+      // หมุนตัวยานตามทิศทางการเคลื่อนที่ (+X คือหัวเรือ)
+      ctx.rotate(p.angle);
+
+      // 3. แสงฟุ้งและเปลวไฟไอพ่นด้านท้าย
+      const mainFlameLen = (9 + thrust * 15) * flick;
+      const engineGlow = ctx.createRadialGradient(-13, 0, 1, -13, 0, 14 + thrust * 8);
+      engineGlow.addColorStop(0, isOverclock ? 'rgba(251,191,36,0.75)' : 'rgba(56,189,248,0.75)');
+      engineGlow.addColorStop(1, 'rgba(56,189,248,0)');
+      ctx.fillStyle = engineGlow;
+      ctx.beginPath();
+      ctx.arc(-13, 0, 14 + thrust * 8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // เปลวไฟไอพ่นหลัก
+      ctx.beginPath();
+      ctx.moveTo(-11, -4.2);
+      ctx.lineTo(-11 - mainFlameLen, 0);
+      ctx.lineTo(-11, 4.2);
+      ctx.closePath();
+      ctx.fillStyle = isOverclock ? '#F59E0B' : '#38BDF8';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(-11, -2.1);
+      ctx.lineTo(-11 - mainFlameLen * 0.58, 0);
+      ctx.lineTo(-11, 2.1);
+      ctx.closePath();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+
+      // ไอพ่นเสริมคู่ข้างปีก (ติดตอนเร่งเครื่อง)
+      if (thrust > 0.45) {
+        const sideLen = (5 + thrust * 7) * flick;
+        [-8.5, 8.5].forEach((sy) => {
+          ctx.beginPath();
+          ctx.moveTo(-10, sy - 1.8);
+          ctx.lineTo(-10 - sideLen, sy);
+          ctx.lineTo(-10, sy + 1.8);
+          ctx.closePath();
+          ctx.fillStyle = isOverclock ? '#FDE68A' : '#7DD3FC';
+          ctx.fill();
+        });
+      }
+
+      // 4. โครงปีกยานอวกาศ (Delta Swept Wings)
+      ctx.beginPath();
+      ctx.moveTo(18, 0);
+      ctx.lineTo(-3, -10);
+      ctx.lineTo(-12, -19.5);
+      ctx.lineTo(-14.5, -15.5);
+      ctx.lineTo(-9, -6.5);
+      ctx.lineTo(-12.5, 0);
+      ctx.lineTo(-9, 6.5);
+      ctx.lineTo(-14.5, 15.5);
+      ctx.lineTo(-12, 19.5);
+      ctx.lineTo(-3, 10);
+      ctx.closePath();
+      ctx.fillStyle = isOverclock ? '#B45309' : '#0284C7';
+      ctx.fill();
+      ctx.strokeStyle = isOverclock ? '#FDE68A' : '#BAE6FD';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // ลายเส้นพลังงานบนปีกซ้าย–ขวา
+      ctx.beginPath();
+      ctx.moveTo(-2, -8.5);
+      ctx.lineTo(-11, -16);
+      ctx.moveTo(-2, 8.5);
+      ctx.lineTo(-11, 16);
+      ctx.strokeStyle = isOverclock ? '#FBBF24' : '#7DD3FC';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // 5. ลำตัวหลัก (Fuselage)
+      ctx.beginPath();
+      ctx.moveTo(22.5, 0);
+      ctx.lineTo(5, -6);
+      ctx.lineTo(-9, -6.5);
+      ctx.lineTo(-13, 0);
+      ctx.lineTo(-9, 6.5);
+      ctx.lineTo(5, 6);
+      ctx.closePath();
+      ctx.fillStyle = isOverclock ? '#FFFBEB' : '#E0F2FE';
+      ctx.fill();
+      ctx.strokeStyle = isOverclock ? '#F59E0B' : '#38BDF8';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // 6. กระจกห้องนักบิน (Cockpit Canopy + แสงสะท้อน)
+      ctx.beginPath();
+      ctx.ellipse(5, 0, 6.8, 3.2, 0, 0, Math.PI * 2);
+      ctx.fillStyle = isOverclock ? '#D97706' : '#0369A1';
+      ctx.fill();
+      ctx.strokeStyle = isOverclock ? '#FEF3C7' : '#7DD3FC';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.ellipse(7.2, -1, 2.6, 0.9, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+      ctx.fill();
+
+      // 7. จุดแกนพระจันทร์สีน้ำเงินท้ายห้องนักบิน
+      ctx.beginPath();
+      ctx.arc(-6, 0, 2.4, 0, Math.PI * 2);
+      ctx.fillStyle = isOverclock ? '#FBBF24' : '#38BDF8';
+      ctx.fill();
+
+      ctx.restore();
+    };
+
     const draw = () => {
       ctx.fillStyle = run.isRaid ? '#090416' : stageObj.bg || '#040710';
       ctx.fillRect(0, 0, W, H);
@@ -1179,19 +1350,8 @@ export default function SurvivorArena({ gameState, stageId, isRaid = false, isOv
         ctx.beginPath(); ctx.arc(p.x, p.y, p.r + 7, 0, Math.PI * 2); ctx.stroke();
       }
 
-      // Blue Moon Ship
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      if (p.invuln > 0 && Math.floor(p.invuln * 20) % 2 === 0) ctx.globalAlpha = 0.45;
-      ctx.shadowColor = '#38BDF8';
-      ctx.shadowBlur = 16;
-      const g = ctx.createRadialGradient(-4, -4, 3, 0, 0, p.r);
-      g.addColorStop(0, '#E0F2FE'); g.addColorStop(0.6, '#38BDF8'); g.addColorStop(1, '#0284C7');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(0, 0, p.r, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#FFFFFF';
-      ctx.beginPath(); ctx.arc(Math.cos(p.angle) * 9, Math.sin(p.angle) * 9, 3.5, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
+      // Blue Moon Spacecraft (Mk.I)
+      drawBlueMoonShip(ctx, p, run.copilot, run.time, Boolean(snap.isOverclock));
 
       // Moon Rabbit Co-Pilot Drone
       ctx.save();
