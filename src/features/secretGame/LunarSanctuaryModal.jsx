@@ -352,10 +352,19 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
       clicks: prev.clicks + 1
     }));
 
+    const x =
+      typeof e?.clientX === 'number'
+        ? e.clientX
+        : window.innerWidth / 2 + (Math.random() - 0.5) * 90;
+    const y =
+      typeof e?.clientY === 'number'
+        ? e.clientY - 16
+        : window.innerHeight / 2 - 40 + (Math.random() - 0.5) * 60;
+
     const fid = Date.now() + Math.random();
     setMoonFloats((prev) => [
       ...prev.slice(-14),
-      { id: fid, x: e.clientX, y: e.clientY - 16, txt: `+${fmtNum(gain)}`, col: '#E0F2FE' }
+      { id: fid, x, y, txt: `+${fmtNum(gain)}`, col: '#E0F2FE' }
     ]);
     setTimeout(() => setMoonFloats((prev) => prev.filter((f) => f.id !== fid)), 850);
   };
@@ -437,6 +446,29 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
     );
   };
 
+  const spaceActionRef = useRef(null);
+  spaceActionRef.current = () => {
+    if (activeRun || runSummary || offlineGain) return;
+    if (activeView === 'colony') handleMineMoon(null);
+    else if (activeView === 'rabbit') handlePatRabbit();
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.code !== 'Space' && e.key !== ' ') return;
+      if (e.repeat) return; // กันกดค้างรัวจนเสียงแตกหรือแล็ก
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+
+      if (!activeRunRef.current) {
+        e.preventDefault(); // กันหน้าเลื่อนหรือเผลอกดปุ่มอื่นที่โฟกัสค้างไว้
+        spaceActionRef.current?.();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+  
   const handleWashRabbit = () => {
     if (state.pet.sleeping) return;
     playSfx(state.sound, 880, 0.08, 'sine', 0.045);
