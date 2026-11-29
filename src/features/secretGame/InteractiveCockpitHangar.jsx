@@ -1,5 +1,8 @@
 import React, { useState, useRef } from 'react';
 import {
+  STAGES,
+  isStageUnlocked,
+  getRaidCost,
   fmtNum,
   fmtTime,
   playSfx,
@@ -46,12 +49,15 @@ export default function InteractiveCockpitHangar({
   onToggleOverclock,
   onLaunch,
   onOpenDrawer,
+  onSelectStage,
   onGoToRabbit,
   onShowToast
 }) {
   const soundOn = state.sound !== false;
   const stage = selectedStageObj;
   const ocOn = useOverclock && canOverclock;
+  const raidCost = getRaidCost(state.raidsCleared);
+  const canRaid = state.dust >= raidCost;
 
   const [activeHolo, setActiveHolo] = useState(null); // null | 'copilot' | 'ship' | 'weapons'
   const [isFiringTest, setIsFiringTest] = useState(false);
@@ -131,12 +137,16 @@ export default function InteractiveCockpitHangar({
   // ตำแหน่งลำแสงโปรเจกเตอร์โฮโลแกรมตามปุ่มที่เลือก
   const holoBeamCoords =
     activeHolo === 'copilot'
-      ? { bx1: 294, bx2: 394, tx1: 230, tx2: 465, col: '#38BDF8' }
+      ? { bx1: 294, by1: 392, bx2: 394, by2: 392, tx1: 230, tx2: 465, col: '#38BDF8' }
       : activeHolo === 'ship'
-        ? { bx1: 418, bx2: 542, tx1: 315, tx2: 645, col: ocOn ? '#FBBF24' : '#38BDF8' }
+        ? { bx1: 418, by1: 392, bx2: 542, by2: 392, tx1: 315, tx2: 645, col: ocOn ? '#FBBF24' : '#38BDF8' }
         : activeHolo === 'weapons'
-          ? { bx1: 566, bx2: 666, tx1: 495, tx2: 730, col: ocOn ? '#FBBF24' : '#38BDF8' }
-          : null;
+          ? { bx1: 566, by1: 392, bx2: 666, by2: 392, tx1: 495, tx2: 730, col: ocOn ? '#FBBF24' : '#38BDF8' }
+          : activeHolo === 'stages'
+            ? { bx1: 718, by1: 385, bx2: 886, by2: 360, tx1: 315, tx2: 645, col: accent }
+            : activeHolo === 'raid'
+              ? { bx1: 418, by1: 392, bx2: 542, by2: 392, tx1: 315, tx2: 645, col: '#C084FC' }
+              : null;
 
   return (
     <div
@@ -746,9 +756,14 @@ export default function InteractiveCockpitHangar({
         </g>
 
         {/* RIGHT MFD: TARGET SECTOR MONITOR (ข้อความเอียงล้อไปกับมุมจอขวา ไม่ตัดคำ) */}
-        <g onClick={() => onOpenDrawer?.('stages')} className="ckp-btn">
-          <title>🌌 จอเลือกเป้าหมายด่าน — แตะเพื่อเปลี่ยนด่าน</title>
-          <path d="M 892 358 L 712 386 L 724 518 L 912 498 Z" fill="#040B18" stroke="#1E3A5F" strokeWidth="2.5" />
+        <g onClick={() => toggleHolo('stages')} className="ckp-btn">
+          <title>🌌 จอเลือกเป้าหมายด่าน — แตะเพื่อเปิดโฮโลแกรมเลือกด่าน</title>
+          <path
+            d="M 892 358 L 712 386 L 724 518 L 912 498 Z"
+            fill={activeHolo === 'stages' ? '#0B1F3A' : '#040B18'}
+            stroke={activeHolo === 'stages' ? accent : '#1E3A5F'}
+            strokeWidth="2.5"
+          />
           <g transform="translate(810, 440) rotate(-7.6) skewX(7.6) translate(-810, -440)">
             <text x="810" y="400" textAnchor="middle" fill={accent} fontSize="10.5" fontWeight="bold">TARGET SECTOR</text>
             <text x="810" y="434" textAnchor="middle" fontSize="26">{stage.icon}</text>
@@ -766,14 +781,14 @@ export default function InteractiveCockpitHangar({
         {holoBeamCoords && (
           <g className="pointer-events-none">
             <polygon
-              points={`${holoBeamCoords.bx1},392 ${holoBeamCoords.bx2},392 ${holoBeamCoords.tx2},285 ${holoBeamCoords.tx1},285`}
+              points={`${holoBeamCoords.bx1},${holoBeamCoords.by1} ${holoBeamCoords.bx2},${holoBeamCoords.by2} ${holoBeamCoords.tx2},285 ${holoBeamCoords.tx1},285`}
               fill="url(#ckpHoloBeamGrad)"
             />
             <line
               x1={holoBeamCoords.bx1}
-              y1="392"
+              y1={holoBeamCoords.by1}
               x2={holoBeamCoords.bx2}
-              y2="392"
+              y2={holoBeamCoords.by2}
               stroke={holoBeamCoords.col}
               strokeWidth="3.5"
               opacity="0.95"
@@ -785,7 +800,7 @@ export default function InteractiveCockpitHangar({
       {/* ==================== FLOATING HOLOGRAM PROJECTION WINDOW ==================== */}
       {activeHolo && (
         <div
-          className="ckp-holo-card fixed left-1/2 bottom-[210px] sm:bottom-[235px] z-35 w-[min(92vw,390px)] rounded-2xl border border-sky-400/80 shadow-[0_0_38px_rgba(56,189,248,0.38)] backdrop-blur-md p-3.5 text-xs text-slate-100"
+          className="ckp-holo-card fixed left-1/2 bottom-[198px] sm:bottom-[225px] z-35 w-[min(92vw,410px)] max-h-[54vh] overflow-y-auto rounded-2xl border border-sky-400/80 shadow-[0_0_38px_rgba(56,189,248,0.38)] backdrop-blur-md p-3.5 text-xs text-slate-100"
         >
           {/* HOLOGRAM 1: CO-PILOT RABBIT BUFFS + GO TO ROOM BUTTON */}
           {activeHolo === 'copilot' && (
@@ -862,6 +877,13 @@ export default function InteractiveCockpitHangar({
                 >
                   ✕
                 </button>
+              </div>
+              
+              <div className="flex items-center justify-between gap-2 bg-[#050811]/75 border border-sky-400/25 rounded-xl px-2.5 py-1.5 font-mono text-[10px]">
+                <span className="text-amber-300 font-bold">⏱️ Best: {fmtTime(state.bestTime)}</span>
+                <span className="text-emerald-300 font-bold">
+                  ♾️ Endless: {state.endlessBestWave > 0 ? `Wave ${state.endlessBestWave}` : 'ยังไม่เคยลง'}
+                </span>
               </div>
 
               <div className="grid grid-cols-2 gap-1.5 font-mono text-[11px] tabular-nums">
@@ -963,6 +985,108 @@ export default function InteractiveCockpitHangar({
               </button>
             </div>
           )}
+
+          {/* HOLOGRAM 4: STAGE SELECTOR */}
+          {activeHolo === 'stages' && (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2 border-b border-sky-400/35 pb-2">
+                <div>
+                  <div className="text-[10px] font-mono text-sky-400 tracking-wider">HOLOGRAM // SECTOR NAVIGATION</div>
+                  <div className="font-extrabold text-sm text-white">🌌 เลือกพิกัดด่านปฏิบัติการ</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveHolo(null)}
+                  className="w-7 h-7 rounded-lg bg-[#050811]/80 border border-sky-400/40 text-sky-200 hover:text-white font-bold cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="space-y-1.5">
+                {STAGES.map((s) => {
+                  const unlocked = isStageUnlocked(state, s);
+                  const active = stage.id === s.id;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      disabled={!unlocked}
+                      onClick={() => {
+                        onSelectStage?.(s.id);
+                        playSfx(soundOn, 720, 0.08, 'triangle', 0.045);
+                        onShowToast?.(`${s.icon} ล็อกพิกัด: ${s.name}`);
+                      }}
+                      className={`w-full text-left p-2.5 rounded-xl border transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                        active
+                          ? 'bg-sky-500/20 border-sky-400 shadow-[0_0_16px_rgba(56,189,248,0.28)]'
+                          : 'bg-[#050811]/75 border-[#1E3A5F] hover:border-sky-400/60'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-extrabold text-xs text-white">
+                          {unlocked ? s.icon : '🔒'} {s.name}
+                        </span>
+                        <span className="font-mono text-[10px] font-bold text-amber-300 shrink-0">
+                          ×{s.rewardMult}{s.shardOnBoss ? ' • 🌑' : ''}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-slate-300 mt-0.5 leading-snug">{s.desc}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* HOLOGRAM 5: ECLIPSE RAID BOSS */}
+          {activeHolo === 'raid' && (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2 border-b border-purple-400/45 pb-2">
+                <div>
+                  <div className="text-[10px] font-mono text-purple-300 tracking-wider">HOLOGRAM // ANOMALY PORTAL</div>
+                  <div className="font-extrabold text-sm text-white">🌑 Eclipse Raid Boss</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveHolo(null)}
+                  className="w-7 h-7 rounded-lg bg-[#050811]/80 border border-purple-400/40 text-purple-200 hover:text-white font-bold cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="bg-[#050811]/75 border border-purple-400/35 rounded-xl p-3 space-y-1.5 text-[11px] leading-relaxed">
+                <div className="text-purple-200 font-bold">
+                  👑 ปลุกบอสจันทรุปราคาพิเศษเพื่อชิง Eclipse Shards ถาวร!
+                </div>
+                <div className="text-slate-300">
+                  • ชนะแล้วได้ <b className="text-purple-300">+2 🌑 Eclipse Shards</b> และ Stardust ก้อนใหญ่
+                </div>
+                <div className="text-slate-300">
+                  • เคลียร์แล้วทั้งหมด: <b className="font-mono text-white">{state.raidsCleared} ครั้ง</b> • Shards ปัจจุบัน:{' '}
+                  <b className="font-mono text-purple-300">{state.shards}</b>
+                </div>
+                <div className="text-amber-300 font-mono font-bold pt-1">
+                  ค่าเปิดประตูมิติรอบนี้: ✨ {fmtNum(raidCost)} ฝุ่นดวงจันทร์
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={!canRaid}
+                onClick={() => {
+                  setActiveHolo(null);
+                  onLaunch(true);
+                }}
+                className="w-full py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:bg-slate-800 disabled:text-slate-500 text-white font-extrabold text-xs cursor-pointer transition-colors shadow-[0_0_20px_rgba(168,85,247,0.45)]"
+              >
+                {canRaid
+                  ? `🌑 เปิดประตูมิติสู้บอส Raid (ใช้ ✨ ${fmtNum(raidCost)})`
+                  : `🔒 ฝุ่นไม่พอ (ขาดอีก ✨ ${fmtNum(Math.max(0, raidCost - state.dust))})`}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -971,62 +1095,26 @@ export default function InteractiveCockpitHangar({
         {statusBanner || `${stage.icon} เป้าหมาย: ${stage.name} • รางวัล ×${stage.rewardMult}${stage.shardOnBoss ? ' • ดรอป 🌑 Shard' : ''}`}
       </div>
 
-      {/* ==================== LEFT COMPACT SHIP DIAGNOSTICS CARD ==================== */}
-      <div className="fixed left-3 top-[120px] sm:top-20 z-25 w-52 sm:w-56 bg-[#0B1325]/84 backdrop-blur-md border border-[#1E3A5F] rounded-2xl p-3 shadow-xl space-y-2">
-        <div className="flex items-center justify-between gap-1">
-          <span className="font-extrabold text-xs text-sky-300">🚀 Blue Moon Mk.I</span>
-          <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-[#050811] border border-sky-400/40 text-amber-300">
-            Best {fmtTime(state.bestTime)}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 gap-1.5 font-mono text-[10px] tabular-nums">
-          <div className="bg-[#050811]/90 border border-[#1E3A5F] rounded-lg px-2 py-1">
-            <span className="text-slate-400">HP </span>
-            <b className="text-sky-300">{Math.round(shipStats.maxHp)}</b>
-          </div>
-          <div className="bg-[#050811]/90 border border-[#1E3A5F] rounded-lg px-2 py-1">
-            <span className="text-slate-400">DMG </span>
-            <b className={ocOn ? 'text-amber-300' : 'text-white'}>×{shipStats.dmgMult.toFixed(2)}</b>
-          </div>
-          <div className="bg-[#050811]/90 border border-[#1E3A5F] rounded-lg px-2 py-1">
-            <span className="text-slate-400">FIRE </span>
-            <b className={ocOn ? 'text-amber-300' : 'text-emerald-300'}>×{shipStats.fireRateMult.toFixed(2)}</b>
-          </div>
-          <div className="bg-[#050811]/90 border border-[#1E3A5F] rounded-lg px-2 py-1">
-            <span className="text-slate-400">CRIT </span>
-            <b className="text-pink-300">{Math.round(shipStats.critChance * 100)}%</b>
-          </div>
-        </div>
-
-        <div className="text-[10px] text-slate-300 flex items-center justify-between border-t border-[#1E3A5F]/70 pt-1.5">
-          <span>🧬 รีเลือด +{shipStats.hpRegen.toFixed(1)}/s</span>
-          {state.endlessBestWave > 0 && (
-            <span className="font-mono text-emerald-300 font-bold">♾️ W{state.endlessBestWave}</span>
-          )}
-        </div>
-
+      {/* ==================== BOTTOM CENTER LAUNCH DECK ==================== */}
+      <div className="fixed bottom-[74px] left-1/2 -translate-x-1/2 z-30 w-[calc(100%-24px)] max-w-lg flex items-center gap-2">
         <button
           type="button"
           disabled={!canOverclock}
           onClick={onToggleOverclock}
-          className={`w-full py-1.5 px-2.5 rounded-xl border text-[10px] font-bold flex items-center justify-between gap-1 cursor-pointer transition-colors disabled:opacity-40 ${
+          className={`py-3 px-3 rounded-2xl border font-extrabold text-xs cursor-pointer transition-colors shrink-0 disabled:opacity-40 ${
             ocOn
-              ? 'bg-amber-500/25 border-amber-400 text-amber-200'
-              : 'bg-[#050811]/90 border-[#1E3A5F] text-slate-300 hover:border-amber-400/60'
+              ? 'bg-amber-400/25 border-amber-400 text-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.4)]'
+              : 'bg-[#0B1325]/92 border-[#1E3A5F] text-amber-300 hover:border-amber-400/70'
           }`}
+          title={`Dust Overclock (+25% DMG, +15% Fire) ใช้ ✨ ${fmtNum(overclockCost)}`}
         >
-          <span>⚡ Overclock</span>
-          <span className="font-mono">{ocOn ? 'ON (+25%)' : `✨ ${fmtNum(overclockCost)}`}</span>
+          ⚡ {ocOn ? 'ON' : 'OC'}
         </button>
-      </div>
 
-      {/* ==================== BOTTOM CENTER LAUNCH DECK ==================== */}
-      <div className="fixed bottom-[74px] left-1/2 -translate-x-1/2 z-30 w-[calc(100%-24px)] max-w-md flex items-center gap-2">
         <button
           type="button"
           onClick={() => onLaunch(false)}
-          className={`flex-1 py-3 px-4 rounded-2xl font-extrabold text-sm cursor-pointer transition-colors shadow-2xl ${
+          className={`flex-1 py-3 px-4 rounded-2xl font-extrabold text-sm cursor-pointer transition-colors shadow-2xl truncate ${
             ocOn
               ? 'bg-amber-400 hover:bg-amber-300 text-[#050811] shadow-[0_0_28px_rgba(251,191,36,0.55)]'
               : 'bg-sky-400 hover:bg-sky-300 text-[#050811] shadow-[0_0_28px_rgba(56,189,248,0.5)]'
@@ -1035,16 +1123,18 @@ export default function InteractiveCockpitHangar({
           🚀 ออกรบ ({stage.icon} {stage.endless ? 'ENDLESS' : stage.name})
         </button>
 
-        {raidReady && (
-          <button
-            type="button"
-            onClick={() => onOpenDrawer?.('raid')}
-            className="py-3 px-3.5 rounded-2xl bg-purple-700/95 hover:bg-purple-600 border border-purple-400 text-white font-extrabold text-xs cursor-pointer shadow-xl shrink-0"
-            title="ฝุ่นพอเปิดประตูมิติสู้บอสแล้ว!"
-          >
-            🌑 RAID
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => toggleHolo('raid')}
+          className={`py-3 px-3.5 rounded-2xl border font-extrabold text-xs cursor-pointer shadow-xl shrink-0 transition-colors ${
+            activeHolo === 'raid' || canRaid
+              ? 'bg-purple-700/95 hover:bg-purple-600 border-purple-400 text-white shadow-[0_0_18px_rgba(168,85,247,0.45)]'
+              : 'bg-[#0B1325]/92 border-purple-500/40 text-purple-300 hover:border-purple-400'
+          }`}
+          title="เปิดโฮโลแกรม Eclipse Raid Boss"
+        >
+          🌑 RAID
+        </button>
       </div>
     </div>
   );

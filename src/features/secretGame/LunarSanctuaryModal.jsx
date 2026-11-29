@@ -776,6 +776,7 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
           onToggleOverclock={() => setUseOverclock((v) => !v)}
           onLaunch={handleLaunch}
           onOpenDrawer={toggleDrawer}
+          onSelectStage={(stageId) => setState((prev) => ({ ...prev, selectedStage: stageId }))}
           onGoToRabbit={() => switchView('rabbit')}
           onShowToast={showToast}
         />
@@ -983,29 +984,6 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
           </>
         )}
 
-        {activeView === 'survivor' && (
-          <>
-            {[
-              ['stages', '🌌', 'เลือกด่าน'],
-              ['hangar', '🛠️', 'อัปเกรดยาน'],
-              ['raid', '🌑', 'Eclipse Raid']
-            ].map(([id, ico, lbl]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => toggleDrawer(id)}
-                className={`px-3 py-2 rounded-2xl border backdrop-blur-md font-extrabold text-xs flex items-center gap-2 shadow-xl cursor-pointer transition-colors ${
-                  drawerTab === id
-                    ? 'bg-sky-400 text-[#050811] border-sky-300'
-                    : 'bg-[#0B1325]/90 text-white border-[#1E3A5F] hover:border-sky-400'
-                }`}
-              >
-                <span className="text-base">{ico}</span>
-                <span className="hidden sm:inline">{lbl}</span>
-              </button>
-            ))}
-          </>
-        )}
       </div>
 
       {/* ==================== FLOATING GLASS OVERLAY DRAWER (ZERO FLICKER) ==================== */}
