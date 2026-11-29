@@ -768,6 +768,7 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
           selectedStageObj={selectedStageObj}
           shipStats={shipStats}
           petStage={petStage}
+          boostLeft={boostLeft}
           useOverclock={useOverclock}
           canOverclock={canOverclock}
           overclockCost={overclockCost}
@@ -775,6 +776,7 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
           onToggleOverclock={() => setUseOverclock((v) => !v)}
           onLaunch={handleLaunch}
           onOpenDrawer={toggleDrawer}
+          onGoToRabbit={() => switchView('rabbit')}
           onShowToast={showToast}
         />
       )}
