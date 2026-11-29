@@ -19,7 +19,7 @@ export default function BoardPage({
   toggleCommLike, toggleCommReact, repComm, setRepComm, setCommMenu,
   cInputs, setCInputs, handleAddComment,
   setBoardMenuOpen, onOpenXmasTree, onOpenLoyKrathong,
-  isTargetMuted, getMuteExp, onOpenMuteModal
+  isTargetMuted, getMuteExp, onOpenMuteModal, onTriggerSecretGame
 }) {
   const { currentUser, getAuthor } = useAuth();
   const { openAppMenu, openGuestPrompt, openMemberProfile } = useUI();
@@ -140,6 +140,13 @@ export default function BoardPage({
               type="text"
               value={searchQ}
               onChange={(e) => { setSearchQ(e.target.value); setVisiblePosts(10); }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && searchQ.trim().toLowerCase() === '/apollo') {
+                  e.preventDefault();
+                  setSearchQ('');
+                  onTriggerSecretGame?.();
+                }
+              }}
               placeholder="ค้นหาโพสต์, แท็ก..."
               className="w-full inp text-xs pl-8 py-2.5 rounded-xl border-[#1E3A5F] bg-[#050811] focus:border-sky-500 transition-colors"
             />
@@ -210,7 +217,27 @@ export default function BoardPage({
           </div>
         </div>
       </div>
-
+      {searchQ.trim().toLowerCase() === '/apollo' && (
+        <div className="p-4 rounded-2xl border-2 border-sky-400/75 bg-gradient-to-r from-[#0F2547] via-[#0B1325] to-[#172554] shadow-[0_0_25px_rgba(56,189,248,0.3)] flex flex-wrap items-center justify-between gap-3 animate-fade-in">
+          <div className="flex items-center gap-3">
+            <span className="text-3xl">🌕</span>
+            <div>
+              <div className="text-[10px] font-mono font-bold text-sky-300 uppercase tracking-widest">
+                APOLLO-11 SIGNAL DETECTED
+              </div>
+              <div className="text-sm font-extrabold text-white">ตรวจพบพิกัดลับ: Blue Moon Sanctuary</div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => { setSearchQ(''); onTriggerSecretGame?.(); }}
+            className="px-4 py-2 rounded-xl bg-sky-400 hover:bg-sky-300 text-[#050811] font-extrabold text-xs shadow-lg"
+          >
+            🚀 เข้าสู่ฐานลับ
+          </button>
+        </div>
+      )}
+      
       {/* Posts List */}
       <div className={boardView === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 gap-4 items-start' : 'space-y-4'}>
         {filteredPosts.slice(0, visiblePosts).map((post) => {

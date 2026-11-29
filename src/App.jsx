@@ -38,6 +38,7 @@ const MyChristmasTreeArchiveModal = lazy(() =>
   import('./features/events/ChristmasTreePage').then((m) => ({ default: m.MyChristmasTreeArchiveModal }))
 );
 const LoyKrathongPage = lazy(() => import('./features/events/LoyKrathongPage'));
+const LunarSanctuaryModal = lazy(() => import('./features/secretGame/LunarSanctuaryModal'));
 
 const PageLoader = () => (
   <div className="flex-1 flex flex-col items-center justify-center p-10 text-sky-400 gap-2.5">
@@ -73,6 +74,9 @@ export default function App() {
   const [showCalendar, setShowCalendar] = useState(false);
   const [showXmasArchive, setShowXmasArchive] = useState(false);
   const [boardMenuOpen, setBoardMenuOpen] = useState(false);
+  const [showSecretGame, setShowSecretGame] = useState(false);
+  const [logoTapHint, setLogoTapHint] = useState(0);
+  const logoTapRef = useRef({ count: 0, lastAt: 0 });
 
   // Seasonal Themes & Effects
   const [themePreview, setThemePreview] = useState('auto');
@@ -193,6 +197,28 @@ export default function App() {
     setBoardMenuOpen(false);
     setCurrentView(view);
   }, []);
+
+  const handleLogoSecretTap = useCallback(() => {
+    const now = Date.now();
+    const prev = logoTapRef.current;
+    const nextCount = now - prev.lastAt < 2500 ? prev.count + 1 : 1;
+    logoTapRef.current = { count: nextCount, lastAt: now };
+
+    if (nextCount >= 7) {
+      logoTapRef.current = { count: 0, lastAt: 0 };
+      setLogoTapHint(0);
+      setShowSecretGame(true);
+      return;
+    }
+
+    if (nextCount >= 3) {
+      setLogoTapHint(nextCount);
+      setTimeout(() => {
+        if (Date.now() - logoTapRef.current.lastAt >= 2400) setLogoTapHint(0);
+      }, 2500);
+    }
+    changeViewWithTransition('home');
+  }, [changeViewWithTransition]);
 
   const openTool = useCallback((toolId) => {
     setActiveTool(toolId);
@@ -1104,7 +1130,13 @@ export default function App() {
       {/* HEADER NAV */}
       <header className="sticky top-0 z-40 bg-[#070C18]/95 backdrop-blur-md border-b border-[#1E3A5F] shrink-0">
         <div className="max-w-7xl mx-auto px-2 sm:px-4 h-16 flex items-center justify-between gap-1 sm:gap-2 overflow-visible">
-          <button type="button" onClick={() => changeViewWithTransition('home')} className="flex items-center gap-2 text-left shrink-0">
+          <button
+            type="button"
+            onClick={handleLogoSecretTap}
+            className={`flex items-center gap-2 text-left shrink-0 transition-transform ${
+              logoTapHint >= 3 ? 'scale-105 drop-shadow-[0_0_12px_rgba(56,189,248,0.85)]' : ''
+            }`}
+          >
             <Logo s={32} />
             <div className="hidden lg:block">
               <h1 className="text-sm font-bold uppercase">The Blue Moon</h1>
@@ -1690,6 +1722,7 @@ export default function App() {
                   isTargetMuted={isTargetMuted}
                   getMuteExp={getMuteExp}
                   onOpenMuteModal={setMuteModalTarget}
+                  onTriggerSecretGame={() => setShowSecretGame(true)}
                 />
               )}
             </main>
@@ -1712,6 +1745,12 @@ export default function App() {
 
       {/* LAZY MODALS (Calendar, Xmas Archive, Create Post) */}
       <Suspense fallback={null}>
+        {showSecretGame && (
+          <LunarSanctuaryModal
+            onClose={() => setShowSecretGame(false)}
+            userId={currentUser?.id || 'guest'}
+          />
+        )}
         {showCalendar && (
           <AssociationCalendar isOpen={showCalendar} onClose={() => setShowCalendar(false)} events={bmaEvents} />
         )}
