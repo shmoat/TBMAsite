@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import SurvivorArena from './SurvivorArena';
 import InteractiveRabbitRoom from './InteractiveRabbitRoom';
+import InteractiveColonyMoon from './InteractiveColonyMoon';
 import {
   STAGES,
   isStageUnlocked,
@@ -660,7 +661,6 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
   const raidCost = getRaidCost(state.raidsCleared);
   const raidPct = Math.min(100, (state.dust / raidCost) * 100);
   const selectedStageObj = STAGES.find((s) => s.id === state.selectedStage) || STAGES[0];
-  const activeOrbitIcons = BUILDINGS.filter((b) => (state.buildings[b.id] || 0) > 0).map((b) => b.icon);
   const needCare = state.pet.hunger < 45 || state.pet.mood < 55 || state.pet.clean < 45;
 
   let petSpeech = `✨ ${state.pet.name} พร้อมขึ้นยานเป็น Co-Pilot แล้ว!`;
@@ -695,97 +695,16 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
 
       {/* ==================== FULLSCREEN STAGE 1: COLONY TYCOON ==================== */}
       {activeView === 'colony' && (
-        <div
-          className="absolute inset-0 flex items-center justify-center overflow-hidden"
-          style={{ background: 'radial-gradient(circle at center, #0F2547 0%, #050811 72%)' }}
-        >
-          {/* Fullscreen Starfield */}
-          <div className="absolute inset-0 pointer-events-none">
-            {STARS_BG.map((s) => (
-              <span
-                key={s.id}
-                className="absolute rounded-full bg-white opacity-65 animate-pulse"
-                style={{ width: s.size, height: s.size, left: `${s.left}%`, top: `${s.top}%`, animationDelay: `${s.delay}s` }}
-              />
-            ))}
-          </div>
-
-          {/* Bonus Comet */}
-          {cometId !== 0 && (
-            <button
-              key={cometId}
-              type="button"
-              onClick={handleCatchComet}
-              className="absolute z-20 text-4xl cursor-pointer drop-shadow-[0_0_16px_#F59E0B]"
-              style={{ animation: 'sanctuaryComet 6.5s linear forwards' }}
-              title="แตะเพื่อรับโบนัสดาวตก!"
-            >
-              🌠
-            </button>
-          )}
-
-          {/* Outer & Inner Orbit Rings */}
-          <div
-            className="absolute w-[340px] h-[340px] sm:w-[440px] sm:h-[440px] rounded-full border border-dashed border-sky-400/20 pointer-events-none"
-            style={{ animation: 'sanctuarySpin 34s linear infinite' }}
-          >
-            {activeOrbitIcons.map((ic, i) => {
-              const deg = (360 / activeOrbitIcons.length) * i;
-              return (
-                <span
-                  key={`${ic}-${i}`}
-                  className="absolute top-1/2 left-1/2 -ml-3 -mt-3 text-xl sm:text-2xl drop-shadow-[0_0_10px_#38BDF8]"
-                  style={{ transform: `rotate(${deg}deg) translateY(-170px) rotate(-${deg}deg)` }}
-                >
-                  {ic}
-                </span>
-              );
-            })}
-          </div>
-          <div className="absolute w-[240px] h-[240px] sm:w-[310px] sm:h-[310px] rounded-full border border-sky-400/15 pointer-events-none" />
-
-          {/* Giant Interactive Blue Moon */}
-          <button
-            type="button"
-            onPointerDown={handleMineMoon}
-            aria-label="Mine Moon Dust"
-            className="relative z-10 w-52 h-52 sm:w-64 sm:h-64 rounded-full cursor-pointer transition-transform duration-75 active:scale-95"
-            style={{
-              background: 'radial-gradient(circle at 32% 30%, #E0F2FE 0%, #38BDF8 42%, #0284C7 78%, #0C4A6E 100%)',
-              boxShadow: boostLeft > 0
-                ? '0 0 85px rgba(245,158,11,0.9), inset -22px -18px 36px rgba(5,8,17,0.5)'
-                : '0 0 65px rgba(56,189,248,0.6), inset -22px -18px 36px rgba(5,8,17,0.68)'
-            }}
-          >
-            <span className="absolute w-10 h-10 rounded-full bg-[#071e3d]/30 top-9 left-12 pointer-events-none" />
-            <span className="absolute w-7 h-7 rounded-full bg-[#071e3d]/30 top-24 left-36 pointer-events-none" />
-            <span className="absolute w-12 h-12 rounded-full bg-[#071e3d]/30 bottom-9 left-16 pointer-events-none" />
-            <span className="absolute w-5 h-5 rounded-full bg-[#071e3d]/30 top-14 right-10 pointer-events-none" />
-          </button>
-
-          {/* Center Hint Under Moon */}
-          <div className="absolute bottom-24 inset-x-0 text-center pointer-events-none px-4">
-            {boostLeft > 0 && (
-              <div className="inline-block mb-2 bg-amber-500/25 border border-amber-400 text-amber-200 px-3.5 py-1 rounded-full text-xs font-extrabold animate-pulse">
-                🌠 METEOR OVERDRIVE ×2 ({boostLeft}s)
-              </div>
-            )}
-            <div className="text-xs text-slate-300 drop-shadow">
-              แตะดวงจันทร์ขุดฝุ่น (<b className="text-sky-400 font-mono tabular-nums">+{fmtNum(clickPower)}</b>/ครั้ง) • โดมแครอท <b className="text-emerald-400 font-mono tabular-nums">+{carrotRate.toFixed(1)}/นาที</b>
-            </div>
-          </div>
-
-          {/* Floating Click Numbers */}
-          {moonFloats.map((f) => (
-            <span
-              key={f.id}
-              className="fixed z-30 font-mono font-extrabold text-base pointer-events-none drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]"
-              style={{ left: f.x, top: f.y, color: f.col, animation: 'sanctuaryFloatUp 0.85s ease-out forwards' }}
-            >
-              {f.txt}
-            </span>
-          ))}
-        </div>
+        <InteractiveColonyMoon
+          state={state}
+          boostLeft={boostLeft}
+          clickPower={clickPower}
+          carrotRate={carrotRate}
+          cometId={cometId}
+          moonFloats={moonFloats}
+          onMineMoon={handleMineMoon}
+          onCatchComet={handleCatchComet}
+        />
       )}
 
       {/* ==================== FULLSCREEN STAGE 2: MOON RABBIT ROOM ==================== */}
