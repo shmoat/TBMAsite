@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import SurvivorArena from './SurvivorArena';
 import InteractiveRabbitRoom from './InteractiveRabbitRoom';
 import InteractiveColonyMoon from './InteractiveColonyMoon';
+import InteractiveCockpitHangar from './InteractiveCockpitHangar';
 import {
   STAGES,
   isStageUnlocked,
@@ -760,90 +761,22 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
         />
       )}
 
-      {/* ==================== FULLSCREEN STAGE 3: SURVIVOR LAUNCHPAD ==================== */}
+      {/* ==================== FULLSCREEN STAGE 3: COCKPIT HANGAR ==================== */}
       {activeView === 'survivor' && (
-        <div
-          className="absolute inset-0 flex flex-col items-center justify-center overflow-hidden px-4"
-          style={{
-            background: `radial-gradient(circle at center, #0F2547 0%, ${selectedStageObj.bg || '#040710'} 74%)`
-          }}
-        >
-          <div className="absolute inset-0 pointer-events-none">
-            {STARS_BG.map((s) => (
-              <span
-                key={s.id}
-                className="absolute rounded-full bg-white opacity-60 animate-pulse"
-                style={{ width: s.size, height: s.size, left: `${s.left}%`, top: `${s.top}%`, animationDelay: `${s.delay}s` }}
-              />
-            ))}
-          </div>
-
-          {/* Center Floating Ship + Launch CTA */}
-          <div className="relative z-10 flex flex-col items-center text-center gap-4 max-w-md">
-            <div
-              className="relative w-36 h-36 sm:w-44 sm:h-44 flex items-center justify-center"
-              style={{ animation: 'sanctuaryShipFloat 3.2s ease-in-out infinite' }}
-            >
-              <div className="absolute inset-0 rounded-full border border-dashed border-sky-400/35" style={{ animation: 'sanctuarySpin 16s linear infinite' }} />
-              <div
-                className="w-24 h-24 sm:w-28 sm:h-28 rounded-full flex items-center justify-center text-4xl shadow-[0_0_50px_rgba(56,189,248,0.6)]"
-                style={{ background: 'radial-gradient(circle at 30% 30%, #E0F2FE, #38BDF8 60%, #0284C7)' }}
-              >
-                🚀
-              </div>
-              <div className="absolute -right-2 top-3 px-2.5 py-1 rounded-full bg-[#0B1325]/95 border border-pink-400/70 text-[11px] font-bold text-white shadow-lg">
-                🐇 Lv.{state.pet.lv}
-              </div>
-            </div>
-
-            <div className="bg-[#0B1325]/85 backdrop-blur-md border border-[#1E3A5F] rounded-2xl px-4 py-3 space-y-1.5 shadow-2xl w-full">
-              <div className="flex items-center justify-center gap-2 text-sm font-extrabold text-white">
-                <span>{selectedStageObj.icon}</span>
-                <span>ด่าน: {selectedStageObj.name}</span>
-              </div>
-              <div className="text-[11px] text-slate-300">{selectedStageObj.desc}</div>
-              <div className="flex flex-wrap justify-center gap-2 pt-1 font-mono text-[11px]">
-                <span className="px-2 py-0.5 rounded bg-[#050811] border border-[#1E3A5F] text-sky-300">HP {Math.round(shipStats.maxHp)}</span>
-                <span className="px-2 py-0.5 rounded bg-[#050811] border border-[#1E3A5F] text-amber-300">DMG ×{shipStats.dmgMult.toFixed(2)}</span>
-                <span className="px-2 py-0.5 rounded bg-[#050811] border border-[#1E3A5F] text-emerald-300">CRIT {Math.round(shipStats.critChance * 100)}%</span>
-                {state.endlessBestWave > 0 && (
-                  <span className="px-2 py-0.5 rounded bg-[#050811] border border-purple-400/50 text-purple-300">♾️ Best W{state.endlessBestWave}</span>
-                )}
-              </div>
-            </div>
-            
-            <button
-              type="button"
-              disabled={!canOverclock}
-              onClick={() => setUseOverclock((v) => !v)}
-              className={`w-full py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 transition-colors cursor-pointer disabled:opacity-45 ${
-                useOverclock && canOverclock
-                  ? 'bg-amber-500/25 border-amber-400 text-amber-200'
-                  : 'bg-[#0B1325]/85 border-[#1E3A5F] text-slate-300 hover:border-amber-400/60'
-              }`}
-            >
-              <span>⚡ Dust Overclock รอบนี้ (+25% DMG, +15% Fire)</span>
-              <span className="font-mono text-[11px]">{useOverclock && canOverclock ? '✓ เปิดอยู่' : `✨ ${fmtNum(overclockCost)}`}</span>
-            </button>
-
-            <div className="flex flex-wrap justify-center gap-2.5 w-full">
-              <button
-                type="button"
-                onClick={() => handleLaunch(false)}
-                className="flex-1 min-w-[190px] py-3.5 px-5 rounded-2xl bg-sky-400 hover:bg-sky-300 text-[#050811] font-extrabold text-sm shadow-[0_0_28px_rgba(56,189,248,0.5)] cursor-pointer transition-colors"
-              >
-                🚀 ปล่อยยาน ({selectedStageObj.icon} {selectedStageObj.endless ? 'ENDLESS' : 'START'})
-              </button>
-              <button
-                type="button"
-                onClick={() => toggleDrawer('stages')}
-                className="py-3.5 px-4 rounded-2xl bg-[#0B1325]/90 hover:bg-[#0F2547] border border-sky-400/60 text-sky-300 font-bold text-xs cursor-pointer transition-colors"
-              >
-                🌌 เปลี่ยนด่าน
-              </button>
-            </div>
-          </div>
-        </div>
+        <InteractiveCockpitHangar
+          state={state}
+          selectedStageObj={selectedStageObj}
+          shipStats={shipStats}
+          petStage={petStage}
+          useOverclock={useOverclock}
+          canOverclock={canOverclock}
+          overclockCost={overclockCost}
+          raidReady={state.dust >= raidCost}
+          onToggleOverclock={() => setUseOverclock((v) => !v)}
+          onLaunch={handleLaunch}
+          onOpenDrawer={toggleDrawer}
+          onShowToast={showToast}
+        />
       )}
 
       {/* ==================== TOP FLOATING GLASS HUD ==================== */}
