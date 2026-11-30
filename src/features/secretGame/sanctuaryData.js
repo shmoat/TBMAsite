@@ -546,7 +546,7 @@ export const loadSanctuarySave = (uid) => {
       buildings: { ...(parsed.buildings || {}) },
       techs: { ...(parsed.techs || {}) },
       hangar: { ...(parsed.hangar || {}) },
-      pet: { ...base.pet, ...(parsed.pet || {}) }
+      pet: { ...base.pet, ...(parsed.pet || {}) }, // <-- เพิ่มลูกน้ำตรงนี้
       tutorial: {
         ...base.tutorial,
         ...(parsed.tutorial || {}),
@@ -555,7 +555,7 @@ export const loadSanctuarySave = (uid) => {
       dailyCheckIn: {
         ...base.dailyCheckIn,
         ...(parsed.dailyCheckIn || {})
-      },
+      }
     };
 
     const elapsedSec = Math.min(43200, Math.floor((Date.now() - (merged.lastTick || Date.now())) / 1000));
