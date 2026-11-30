@@ -301,6 +301,7 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
   const [moonFloats, setMoonFloats] = useState([]);
   const [petFloats, setPetFloats] = useState([]);
   const [isHopping, setIsHopping] = useState(false);
+  const [petAction, setPetAction] = useState(null); // { type: 'pat' | 'wash' | 'feed', id }
   const [toastMsg, setToastMsg] = useState('');
 
   const [activeRun, setActiveRun] = useState(null); // null | { isRaid, stageId }
@@ -559,6 +560,7 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
 
   const handlePatRabbit = () => {
     if (state.pet.sleeping) return showToast('น้องกำลังหลับอยู่ ปลุกตื่นก่อนนะ 🌙');
+    setPetAction({ type: 'pat', id: Date.now() });
     playSfx(state.sound, 780 + Math.random() * 100, 0.06, 'sine', 0.045);
     applyPetAction(
       (prev) => ({ ...prev, pet: { ...prev.pet, mood: Math.min(100, prev.pet.mood + 10) } }),
@@ -593,6 +595,7 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
 
   const handleWashRabbit = () => {
     if (state.pet.sleeping) return;
+    setPetAction({ type: 'wash', id: Date.now() });
     playSfx(state.sound, 880, 0.08, 'sine', 0.045);
     applyPetAction(
       (prev) => ({
@@ -607,6 +610,7 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
 
   const handleFeed = (f) => {
     if (state.pet.sleeping || state.carrots < f.cost) return;
+    setPetAction({ type: 'feed', id: Date.now() });
     playSfx(state.sound, 640, 0.08, 'triangle', 0.05);
     applyPetAction(
       (prev) => ({
@@ -880,6 +884,7 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
           petStage={petStage}
           boostLeft={boostLeft}
           isHopping={isHopping}
+          petAction={petAction}
           petFloats={petFloats}
           petSpeech={petSpeech}
           lofiPlaying={lofiPlaying}
