@@ -288,6 +288,23 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
     }));
     showToast(`🎉 สำเร็จภารกิจ "${mission.title}" รับ ${mission.rewardTxt}!`);
   };
+  
+  const [lofiPlaying, setLofiPlaying] = useState(false);
+  const [onCushion, setOnCushion] = useState(false);
+  const lofiRef = useRef(false);
+  lofiRef.current = lofiPlaying;
+  const cushionRef = useRef(false);
+  cushionRef.current = onCushion;
+
+  const [boostUntil, setBoostUntil] = useState(0);
+  const [cometId, setCometId] = useState(0);
+  const [moonFloats, setMoonFloats] = useState([]);
+  const [petFloats, setPetFloats] = useState([]);
+  const [isHopping, setIsHopping] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
+
+  const [activeRun, setActiveRun] = useState(null); // null | { isRaid, stageId }
+  const [runSummary, setRunSummary] = useState(null);
   // Daily Check-in State (รีเซ็ต 06:00 GMT+7)
   const [dailyOpen, setDailyOpen] = useState(false);
   const dailyAutoPromptedRef = useRef(false);
@@ -345,22 +362,6 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
     saveSanctuarySave(nextState, userId);
     showToast(`📅 เช็กอินวันที่ ${dayIdx + 1} สำเร็จ! รับ ${reward.detail}`);
   };
-  const [lofiPlaying, setLofiPlaying] = useState(false);
-  const [onCushion, setOnCushion] = useState(false);
-  const lofiRef = useRef(false);
-  lofiRef.current = lofiPlaying;
-  const cushionRef = useRef(false);
-  cushionRef.current = onCushion;
-
-  const [boostUntil, setBoostUntil] = useState(0);
-  const [cometId, setCometId] = useState(0);
-  const [moonFloats, setMoonFloats] = useState([]);
-  const [petFloats, setPetFloats] = useState([]);
-  const [isHopping, setIsHopping] = useState(false);
-  const [toastMsg, setToastMsg] = useState('');
-
-  const [activeRun, setActiveRun] = useState(null); // null | { isRaid, stageId }
-  const [runSummary, setRunSummary] = useState(null);
 
   const stateRef = useRef(state);
   stateRef.current = state;
