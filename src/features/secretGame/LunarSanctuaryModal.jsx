@@ -3,6 +3,7 @@ import SurvivorArena from './SurvivorArena';
 import InteractiveRabbitRoom from './InteractiveRabbitRoom';
 import InteractiveColonyMoon from './InteractiveColonyMoon';
 import InteractiveCockpitHangar from './InteractiveCockpitHangar';
+import SanctuaryTutorialOverlay from './SanctuaryTutorialOverlay';
 import {
   STAGES,
   isStageUnlocked,
@@ -14,6 +15,7 @@ import {
   HANGAR_SHOP,
   getHangarCost,
   EVOLUTION_STAGES,
+  ROOKIE_MISSIONS,
   createDefaultState,
   fmtNum,
   fmtTime,
@@ -225,6 +227,63 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
   const [buyQty, setBuyQty] = useState(1);
   const [showSynergyTip, setShowSynergyTip] = useState(false);
   const [useOverclock, setUseOverclock] = useState(false);
+  // Tutorial & Rookie Missions State
+  const [tourOpen, setTourOpen] = useState(
+    () => !initialLoadRef.current.state.tutorial?.tourDone && !initialLoadRef.current.offline
+  );
+  
+  const [tourStep, setTourStep] = useState(0);
+  const [missionsOpen, setMissionsOpen] = useState(false);
+
+  const readyMissionCount = ROOKIE_MISSIONS.filter(
+    (m) => !state.tutorial?.claimedMissions?.[m.id] && m.check(state)
+  ).length;
+  const allMissionsClaimed = ROOKIE_MISSIONS.every((m) => state.tutorial?.claimedMissions?.[m.id]);
+
+  const handleCloseTour = () => {
+    setTourOpen(false);
+    setState((prev) => ({
+      ...prev,
+      tutorial: { ...(prev.tutorial || {}), tourDone: true }
+    }));
+  };
+
+  const handleCompleteTour = () => {
+    setTourOpen(false);
+    const alreadyGot = Boolean(state.tutorial?.welcomeClaimed);
+    playSfx(state.sound, 960, 0.16, 'triangle', 0.06);
+    setState((prev) => ({
+      ...prev,
+      dust: alreadyGot ? prev.dust : prev.dust + 150,
+      lifetimeDust: alreadyGot ? prev.lifetimeDust : prev.lifetimeDust + 150,
+      carrots: alreadyGot ? prev.carrots : prev.carrots + 15,
+      tutorial: {
+        ...(prev.tutorial || {}),
+        tourDone: true,
+        welcomeClaimed: true
+      }
+    }));
+    if (!alreadyGot) showToast('🎁 รับของขวัญต้อนรับ +150 ✨ และ +15 🥕 แล้ว!');
+  };
+
+  const handleClaimMission = (mission) => {
+    if (state.tutorial?.claimedMissions?.[mission.id]) return;
+    playSfx(state.sound, 1020, 0.14, 'triangle', 0.06);
+    const r = mission.reward || {};
+    setState((prev) => ({
+      ...prev,
+      dust: prev.dust + (r.dust || 0),
+      lifetimeDust: prev.lifetimeDust + (r.dust || 0),
+      carrots: prev.carrots + (r.carrots || 0),
+      stardust: prev.stardust + (r.stardust || 0),
+      shards: prev.shards + (r.shards || 0),
+      tutorial: {
+        ...(prev.tutorial || {}),
+        claimedMissions: { ...(prev.tutorial?.claimedMissions || {}), [mission.id]: true }
+      }
+    }));
+    showToast(`🎉 สำเร็จภารกิจ "${mission.title}" รับ ${mission.rewardTxt}!`);
+  };
   const [lofiPlaying, setLofiPlaying] = useState(false);
   const [onCushion, setOnCushion] = useState(false);
   const lofiRef = useRef(false);
@@ -449,7 +508,7 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
 
   const spaceActionRef = useRef(null);
   spaceActionRef.current = () => {
-    if (activeRun || runSummary || offlineGain) return;
+    if (activeRun || runSummary || offlineGain || tourOpen || missionsOpen) return;
     if (activeView === 'colony') handleMineMoon(null);
     else if (activeView === 'rabbit') handlePatRabbit();
   };
@@ -595,14 +654,16 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
       setState((prev) => ({
         ...prev,
         dust: prev.dust - cost,
-        pet: { ...prev.pet, sleeping: false }
+        pet: { ...prev.pet, sleeping: false },
+        overclockRuns: (prev.overclockRuns || 0) + (ocActive ? 1 : 0)
       }));
     } else {
       if (ocActive) {
         setState((prev) => ({
           ...prev,
           dust: Math.max(0, prev.dust - ocSpend),
-          pet: { ...prev.pet, sleeping: false }
+          pet: { ...prev.pet, sleeping: false },
+          overclockRuns: (prev.overclockRuns || 0) + 1
         }));
       } else if (state.pet.sleeping) {
         setState((prev) => ({ ...prev, pet: { ...prev.pet, sleeping: false } }));
@@ -805,6 +866,27 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
         </div>
 
         <div className="pointer-events-auto flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              playSfx(state.sound, 640, 0.06, 'sine', 0.04);
+              setMissionsOpen(true);
+            }}
+            className={`relative px-2.5 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer transition-colors ${
+              readyMissionCount > 0
+                ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200 shadow-[0_0_12px_rgba(52,211,153,0.45)]'
+                : 'bg-[#0B1325]/90 border-[#1E3A5F] text-sky-300 hover:border-sky-400'
+            }`}
+            title="ภารกิจมือใหม่ & คู่มือวิธีเล่น"
+          >
+            {allMissionsClaimed ? '❓ คู่มือ' : '📋 ภารกิจ'}
+            {readyMissionCount > 0 && (
+              <span className="ml-1 px-1.5 py-0.2 rounded-full bg-emerald-400 text-[#050811] text-[9px] font-extrabold">
+                {readyMissionCount}
+              </span>
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => setShowSynergyTip((v) => !v)}
@@ -1435,6 +1517,26 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
           </div>
         </div>
       )}
+
+      {/* ==================== TUTORIAL & ROOKIE MISSIONS ==================== */}
+      <SanctuaryTutorialOverlay
+        state={state}
+        tourOpen={tourOpen}
+        tourStep={tourStep}
+        missionsOpen={missionsOpen}
+        onSetTourStep={setTourStep}
+        onSwitchView={switchView}
+        onCloseTour={handleCloseTour}
+        onCompleteTour={handleCompleteTour}
+        onCloseMissions={() => setMissionsOpen(false)}
+        onClaimMission={handleClaimMission}
+        onReplayTour={() => {
+          setMissionsOpen(false);
+          setTourStep(0);
+          switchView('colony');
+          setTourOpen(true);
+        }}
+      />
     </div>
   );
 }

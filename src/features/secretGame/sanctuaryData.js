@@ -206,6 +206,70 @@ export const EVOLUTION_STAGES = [
   { n: 5, lv: 'Lv.15+', name: 'Celestial Eclipse Deity', desc: 'ยิงแครอทคู่ + Supernova แรงขึ้น 2 เท่า + ทุกเลเวลหลัง 15 เพิ่มดาเมจยานถาวร +4%!' }
 ];
 
+// ==================== ภารกิจมือใหม่ (ROOKIE MISSIONS) ====================
+export const ROOKIE_MISSIONS = [
+  {
+    id: 'm_build3',
+    icon: '🏗️',
+    title: 'สร้างอาณานิคมแรกเริ่ม',
+    desc: 'ซื้อสิ่งก่อสร้างบนดวงจันทร์รวม 3 หลังขึ้นไป',
+    rewardTxt: '+250 ✨ ฝุ่นดวงจันทร์',
+    reward: { dust: 250 },
+    targetView: 'colony',
+    check: (s) => Object.values(s.buildings || {}).reduce((a, b) => a + b, 0) >= 3
+  },
+  {
+    id: 'm_dome',
+    icon: '🌱',
+    title: 'ฟาร์มแครอทอวกาศ',
+    desc: 'สร้าง "โดมปลูกแครอทอวกาศ" 1 หลัง เพื่อผลิตแครอทอัตโนมัติ',
+    rewardTxt: '+20 🥕 แครอท',
+    reward: { carrots: 20 },
+    targetView: 'colony',
+    check: (s) => (s.buildings?.dome || 0) >= 1
+  },
+  {
+    id: 'm_pet3',
+    icon: '🐇',
+    title: 'ปลุกพลังคู่หู Co-Pilot',
+    desc: 'เลี้ยงน้องกระต่ายให้ถึง Lv.3 (ปลดล็อกเลเซอร์แครอทช่วยยิง!)',
+    rewardTxt: '+25 ⭐ Stardust',
+    reward: { stardust: 25 },
+    targetView: 'rabbit',
+    check: (s) => (s.pet?.lv || 1) >= 3
+  },
+  {
+    id: 'm_hangar',
+    icon: '🛠️',
+    title: 'ปรับแต่งยาน Blue Moon',
+    desc: 'อัปเกรดสเปกยานในหน้าต่าง Hangar อย่างน้อย 1 ครั้ง',
+    rewardTxt: '+35 ⭐ Stardust',
+    reward: { stardust: 35 },
+    targetView: 'survivor',
+    check: (s) => Object.values(s.hangar || {}).reduce((a, b) => a + b, 0) >= 1
+  },
+  {
+    id: 'm_overclock',
+    icon: '⚡',
+    title: 'ทดสอบระบบ Dust Overclock',
+    desc: 'กดเปิดปุ่ม ⚡ OC ก่อนออกรบในโหมด Survivor 1 ครั้ง',
+    rewardTxt: '+50 ⭐ Stardust',
+    reward: { stardust: 50 },
+    targetView: 'survivor',
+    check: (s) => (s.overclockRuns || 0) >= 1
+  },
+  {
+    id: 'm_boss',
+    icon: '👑',
+    title: 'ผู้พิชิตบอสอวกาศ',
+    desc: 'ล้มบอสตัวแรกใน Survivor หรือเคลียร์ 🌑 Eclipse Raid 1 ครั้ง',
+    rewardTxt: '+1 🌑 Eclipse Shard + 50 ⭐',
+    reward: { shards: 1, stardust: 50 },
+    targetView: 'survivor',
+    check: (s) => (s.bossKills || 0) >= 1 || (s.raidsCleared || 0) >= 1
+  }
+];
+
 export const createDefaultState = () => ({
   dust: 0,
   lifetimeDust: 0,
@@ -213,6 +277,18 @@ export const createDefaultState = () => ({
   carrots: 50,
   shards: 0,
   raidsCleared: 0,
+  overclockRuns: 0,
+  tutorial: {
+    tourDone: false,
+    welcomeClaimed: false,
+    claimedMissions: {}
+  },
+  dailyCheckIn: {
+    lastClaimKey: '',
+    step: 0,
+    cycles: 0,
+    freeOverclock: 0
+  },
   clicks: 0,
   bestTime: 0,
   endlessBestWave: 0,
@@ -471,6 +547,15 @@ export const loadSanctuarySave = (uid) => {
       techs: { ...(parsed.techs || {}) },
       hangar: { ...(parsed.hangar || {}) },
       pet: { ...base.pet, ...(parsed.pet || {}) }
+      tutorial: {
+        ...base.tutorial,
+        ...(parsed.tutorial || {}),
+        claimedMissions: { ...(parsed.tutorial?.claimedMissions || {}) }
+      },
+      dailyCheckIn: {
+        ...base.dailyCheckIn,
+        ...(parsed.dailyCheckIn || {})
+      },
     };
 
     const elapsedSec = Math.min(43200, Math.floor((Date.now() - (merged.lastTick || Date.now())) / 1000));
