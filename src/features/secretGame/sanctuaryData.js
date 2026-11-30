@@ -270,6 +270,75 @@ export const ROOKIE_MISSIONS = [
   }
 ];
 
+// ==================== DAILY CHECK-IN ลูป 7 วัน (รีเซ็ต 06:00 GMT+7) ====================
+// เลื่อนเวลา +1 ชม. จาก UTC (เทียบเท่า GMT+7 ลบ 6 ชม.) เพื่อให้ตัดวันใหม่ตรง 06:00 น. เวลาไทยทุกอุปกรณ์
+export const getDailyKeyGMT7 = (nowMs = Date.now()) => {
+  const shifted = new Date(nowMs + 3600000);
+  const y = shifted.getUTCFullYear();
+  const m = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(shifted.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+export const getMsUntilNextResetGMT7 = (nowMs = Date.now()) => {
+  const shiftedMs = nowMs + 3600000;
+  const nextResetShifted = (Math.floor(shiftedMs / 86400000) + 1) * 86400000;
+  return Math.max(0, nextResetShifted - shiftedMs);
+};
+
+export const canClaimDailyCheckIn = (state, nowMs = Date.now()) =>
+  (state?.dailyCheckIn?.lastClaimKey || '') !== getDailyKeyGMT7(nowMs);
+
+export const DAILY_REWARDS = [
+  { day: 1, icon: '🌒', title: 'เสบียงเริ่มต้น', tag: 'ฝุ่น 15 นาที DPS' },
+  { day: 2, icon: '🌓', title: 'ขนมน้องโมจิ', tag: 'แครอท + XP คู่หู' },
+  { day: 3, icon: '🌔', title: 'ผลึกดวงดาว', tag: 'Stardust' },
+  { day: 4, icon: '🌕', title: 'วันพักผ่อนในห้อง', tag: 'ฟื้นน้อง 100% + แครอท' },
+  { day: 5, icon: '🌖', title: 'พลังงานโอเวอร์คล็อก', tag: 'Stardust + ตั๋ว OC ฟรี' },
+  { day: 6, icon: '🌗', title: 'เร่งเครื่องอาณานิคม', tag: 'ฝุ่น 30 นาที + ×2' },
+  { day: 7, icon: '🔵', title: 'Blue Moon Grand', tag: 'รางวัลใหญ่ครบลูป!' }
+];
+
+export const computeDailyReward = (state, dayIdx) => {
+  const cycles = state?.dailyCheckIn?.cycles || 0;
+  const cycleMult = 1 + Math.min(0.5, cycles * 0.1); // โบนัสรอบวงโคจร +10%/รอบ (สูงสุด +50%)
+  const baseDps = getTotalDps(state, 0);
+
+  if (dayIdx === 0) {
+    const dust = Math.floor(Math.max(200, baseDps * 900) * cycleMult);
+    return { dust, summaryTxt: `+${fmtNum(dust)} ✨`, detail: `ฝุ่นดวงจันทร์ +${fmtNum(dust)} ✨` };
+  }
+  if (dayIdx === 1) {
+    const carrots = Math.round(25 * cycleMult);
+    return { carrots, petXp: 40, summaryTxt: `+${carrots} 🥕 +40 XP`, detail: `แครอท +${carrots} 🥕 และ +40 XP น้องกระต่าย` };
+  }
+  if (dayIdx === 2) {
+    const stardust = Math.round(35 * cycleMult);
+    return { stardust, summaryTxt: `+${stardust} ⭐`, detail: `Stardust +${stardust} ⭐` };
+  }
+  if (dayIdx === 3) {
+    const carrots = Math.round(40 * cycleMult);
+    return { carrots, fullCare: true, summaryTxt: `ฟื้น 100% +${carrots} 🥕`, detail: `ฟื้นค่า อิ่ม/สุข/แรง/สะอาด เต็ม 100% + แครอท +${carrots} 🥕` };
+  }
+  if (dayIdx === 4) {
+    const stardust = Math.round(65 * cycleMult);
+    return { stardust, freeOverclock: 1, summaryTxt: `+${stardust} ⭐ +1 ⚡`, detail: `Stardust +${stardust} ⭐ และตั๋ว Free Overclock ×1` };
+  }
+  if (dayIdx === 5) {
+    const dust = Math.floor(Math.max(1500, baseDps * 1800) * cycleMult);
+    return { dust, boostSec: 180, summaryTxt: `+${fmtNum(dust)} ✨ (×2)`, detail: `ฝุ่น +${fmtNum(dust)} ✨ และบัฟผลิต ×2 นาน 3 นาที!` };
+  }
+  const stardust = Math.round(100 * cycleMult);
+  const carrots = Math.round(60 * cycleMult);
+  return {
+    shards: 1,
+    stardust,
+    carrots,
+    summaryTxt: `+1 🌑 +${stardust} ⭐ +${carrots} 🥕`,
+    detail: `Eclipse Shard +1 🌑, Stardust +${stardust} ⭐ และแครอท +${carrots} 🥕`
+  };
+};
+
 export const createDefaultState = () => ({
   dust: 0,
   lifetimeDust: 0,

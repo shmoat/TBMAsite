@@ -10,6 +10,17 @@ const CASSETTE_QUOTES = [
   '📼 SIDE B: "เปิดแผ่นเสียงทิ้งไว้ในห้อง จะช่วยให้ค่าความสุขของน้องลดช้าลงครึ่งหนึ่งเลยนะ"'
 ];
 
+const AMBIENT_MOTES = [
+  { x: 185, y: 120, r: 1.6, dur: 6.2, delay: 0 },
+  { x: 310, y: 310, r: 1.4, dur: 7.4, delay: 1.1 },
+  { x: 430, y: 295, r: 1.8, dur: 5.8, delay: 2.3 },
+  { x: 545, y: 330, r: 1.5, dur: 6.9, delay: 0.7 },
+  { x: 660, y: 305, r: 1.7, dur: 7.8, delay: 1.8 },
+  { x: 715, y: 180, r: 1.3, dur: 6.5, delay: 2.9 },
+  { x: 245, y: 270, r: 1.5, dur: 8.1, delay: 0.4 },
+  { x: 845, y: 280, r: 1.4, dur: 6.0, delay: 1.5 }
+];
+
 // คำนวณดิถีดวงจันทร์ตามวันปัจจุบันแบบคร่าวๆ (Synodic Month = 29.53059 วัน)
 const getLunarPhaseInfo = () => {
   const knownNewMoon = Date.UTC(2024, 0, 11, 11, 57, 0);
@@ -70,7 +81,7 @@ export default function InteractiveRabbitRoom({
   const [posterTaps, setPosterTaps] = useState(0);
   const [fireworks, setFireworks] = useState(false);
 
-  // Cooldown timestamps (ms) + 1s ticker so sparkle dots appear automatically
+  // Cooldown timestamps (ms) + 1s ticker so sparkle glow appears automatically
   const [cdMap, setCdMap] = useState({});
   const [nowTs, setNowTs] = useState(() => Date.now());
 
@@ -95,7 +106,6 @@ export default function InteractiveRabbitRoom({
       clearInterval(lofiTimerRef.current);
       return undefined;
     }
-    // 4-chord chill Lo-Fi progression (Fmaj7 - Em7 - Dm7 - Cmaj7)
     const chords = [
       [174.61, 220.0, 261.63, 329.63],
       [164.81, 196.0, 246.94, 293.66],
@@ -108,7 +118,6 @@ export default function InteractiveRabbitRoom({
       notes.forEach((freq, idx) => {
         setTimeout(() => playSfx(true, freq, 0.95, 'triangle', 0.016), idx * 55);
       });
-      // Soft lo-fi melody ping
       setTimeout(() => playSfx(true, notes[3] * 2, 0.35, 'sine', 0.014), 650);
       step += 1;
     };
@@ -303,6 +312,7 @@ export default function InteractiveRabbitRoom({
   // Rabbit Position (Center vs Sitting on Cushion)
   const rabX = onCushion && !sleeping ? 305 : 480;
   const rabY = onCushion && !sleeping ? 442 : 452;
+  const sittingOnCushion = onCushion && !sleeping;
 
   const roomBg = sleeping
     ? 'linear-gradient(180deg, #02050D 0%, #050A18 62%, #070E21 62%, #030610 100%)'
@@ -312,6 +322,7 @@ export default function InteractiveRabbitRoom({
 
   const moonPhase = getLunarPhaseInfo();
   const shipStats = getShipStats(state);
+  const rimCol = sleeping ? '#475569' : lampMode === 'warm' ? '#FDBA74' : '#7DD3FC';
 
   return (
     <div
@@ -342,10 +353,30 @@ export default function InteractiveRabbitRoom({
         @keyframes winMoonPulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
         @keyframes winMoonBolt { 0%, 82%, 100% { opacity: 0; } 86%, 94% { opacity: 0.95; } 90% { opacity: 0.3; } }
         @keyframes winMoonRevSpin { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+        @keyframes decorSporeFloat {
+          0% { opacity: 0; transform: translateY(6px); }
+          40% { opacity: 0.9; }
+          100% { opacity: 0; transform: translateY(-22px); }
+        }
+        @keyframes decorFishSwim {
+          0%, 100% { transform: translate(0px, 0px) scaleX(1); }
+          48% { transform: translate(8px, -2px) scaleX(1); }
+          50% { transform: translate(8px, -2px) scaleX(-1); }
+          98% { transform: translate(0px, 1px) scaleX(-1); }
+        }
+        @keyframes decorMoteDrift {
+          0%, 100% { opacity: 0.15; transform: translate(0px, 0px); }
+          50% { opacity: 0.65; transform: translate(6px, -14px); }
+        }
+        @keyframes decorBotBlink {
+          0%, 88%, 100% { opacity: 1; }
+          94% { opacity: 0.25; }
+        }
       `}</style>
 
       <svg className="w-full h-full block" viewBox="0 0 960 600" preserveAspectRatio="xMidYMid slice">
         <defs>
+          {/* Window & Blue Moon Gradients */}
           <radialGradient id="fullWinGlow" cx="50%" cy="50%" r="50%">
             <stop offset="0%" stopColor={boostLeft > 0 ? '#F59E0B' : state.techs?.t_infinity ? '#C084FC' : '#38BDF8'} stopOpacity="0.45" />
             <stop offset="100%" stopColor="#050811" stopOpacity="0" />
@@ -365,20 +396,162 @@ export default function InteractiveRabbitRoom({
             <stop offset="65%" stopColor="#C084FC" stopOpacity="0.25" />
             <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
           </linearGradient>
+          <linearGradient id="winGlassSheen" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#BAE6FD" stopOpacity="0.13" />
+            <stop offset="35%" stopColor="#38BDF8" stopOpacity="0.02" />
+            <stop offset="100%" stopColor="#000000" stopOpacity="0" />
+          </linearGradient>
+
+          {/* Room Architecture & Lighting Gradients */}
+          <linearGradient id="roomBaseboardGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#26436E" />
+            <stop offset="50%" stopColor="#142847" />
+            <stop offset="100%" stopColor="#091529" />
+          </linearGradient>
+          <linearGradient id="floorMoonSpill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={boostLeft > 0 ? '#FBBF24' : '#38BDF8'} stopOpacity="0.16" />
+            <stop offset="100%" stopColor="#081224" stopOpacity="0" />
+          </linearGradient>
           <radialGradient id="warmLampHalo" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#F59E0B" stopOpacity="0.35" />
+            <stop offset="0%" stopColor="#F59E0B" stopOpacity="0.34" />
             <stop offset="100%" stopColor="#F59E0B" stopOpacity="0" />
           </radialGradient>
+          <linearGradient id="lampLightCone" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={lampMode === 'warm' ? '#FB923C' : '#FBBF24'} stopOpacity="0.26" />
+            <stop offset="100%" stopColor={lampMode === 'warm' ? '#FB923C' : '#38BDF8'} stopOpacity="0" />
+          </linearGradient>
+
+          {/* Decor Gradients */}
+          <radialGradient id="rugVelvetGrad" cx="48%" cy="42%" r="58%">
+            <stop offset="0%" stopColor="#1E3A8A" />
+            <stop offset="68%" stopColor="#172554" />
+            <stop offset="100%" stopColor="#0B1330" />
+          </radialGradient>
+          <linearGradient id="lampMetalGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#94A3B8" />
+            <stop offset="45%" stopColor="#475569" />
+            <stop offset="100%" stopColor="#1E293B" />
+          </linearGradient>
+          <radialGradient id="lampShadeGrad" cx="35%" cy="35%" r="65%">
+            <stop offset="0%" stopColor={sleeping ? '#CBD5E1' : '#FEF3C7'} />
+            <stop offset="55%" stopColor={sleeping ? '#64748B' : lampMode === 'warm' ? '#FB923C' : '#FBBF24'} />
+            <stop offset="100%" stopColor={sleeping ? '#334155' : lampMode === 'warm' ? '#C2410C' : '#D97706'} />
+          </radialGradient>
+          <linearGradient id="potCeramicGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#B45309" />
+            <stop offset="35%" stopColor="#D97706" />
+            <stop offset="85%" stopColor="#78350F" />
+            <stop offset="100%" stopColor="#451A03" />
+          </linearGradient>
+          <radialGradient id="bonsaiLeafGrad" cx="35%" cy="30%" r="70%">
+            <stop offset="0%" stopColor={bonsaiWater ? '#A7F3D0' : '#6EE7B7'} />
+            <stop offset="55%" stopColor="#10B981" />
+            <stop offset="100%" stopColor="#047857" />
+          </radialGradient>
+          <linearGradient id="vinylWoodGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#334155" />
+            <stop offset="40%" stopColor="#1E293B" />
+            <stop offset="100%" stopColor="#0F172A" />
+          </linearGradient>
+          <linearGradient id="vinylDeckTop" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#475569" />
+            <stop offset="100%" stopColor="#1E293B" />
+          </linearGradient>
+          <linearGradient id="vinylDiscSheen" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#1E293B" />
+            <stop offset="45%" stopColor="#020617" />
+            <stop offset="55%" stopColor="#38BDF8" stopOpacity="0.35" />
+            <stop offset="65%" stopColor="#020617" />
+            <stop offset="100%" stopColor="#0F172A" />
+          </linearGradient>
+          <linearGradient id="shelfWoodGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#451A03" />
+            <stop offset="50%" stopColor="#291206" />
+            <stop offset="100%" stopColor="#140903" />
+          </linearGradient>
+          <linearGradient id="scopeTubeGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#F8FAFC" />
+            <stop offset="35%" stopColor="#CBD5E1" />
+            <stop offset="75%" stopColor="#64748B" />
+            <stop offset="100%" stopColor="#334155" />
+          </linearGradient>
+          <linearGradient id="posterBgGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#06122B" />
+            <stop offset="55%" stopColor="#0F172A" />
+            <stop offset="100%" stopColor="#1E1B4B" />
+          </linearGradient>
+          <radialGradient id="cushionVelvetGrad" cx="38%" cy="30%" r="70%">
+            <stop offset="0%" stopColor="#A855F7" />
+            <stop offset="55%" stopColor="#6D28D9" />
+            <stop offset="100%" stopColor="#3B0764" />
+          </radialGradient>
+          <linearGradient id="botChassisGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#E2E8F0" />
+            <stop offset="48%" stopColor="#94A3B8" />
+            <stop offset="100%" stopColor="#334155" />
+          </linearGradient>
+          <linearGradient id="fishTableWood" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#78350F" />
+            <stop offset="45%" stopColor="#92400E" />
+            <stop offset="100%" stopColor="#451A03" />
+          </linearGradient>
+          <radialGradient id="fishWaterGrad" cx="45%" cy="35%" r="65%">
+            <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.45" />
+            <stop offset="70%" stopColor="#0284C7" stopOpacity="0.6" />
+            <stop offset="100%" stopColor="#0C4A6E" stopOpacity="0.82" />
+          </radialGradient>
+          <linearGradient id="fishBodyGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#FEF08A" />
+            <stop offset="55%" stopColor="#F59E0B" />
+            <stop offset="100%" stopColor="#EA580C" />
+          </linearGradient>
+
+          {/* Clip Paths */}
           <clipPath id="winFrameClip">
             <rect x="273" y="67" width="414" height="214" rx="25" />
           </clipPath>
           <clipPath id="winMoonSurfClip">
             <circle cx="575" cy="156" r="42" />
           </clipPath>
+          <clipPath id="fishBowlClip">
+            <circle cx="228" cy="360" r="27" />
+          </clipPath>
+          <clipPath id="posterInnerClip">
+            <rect x="748" y="96" width="94" height="122" rx="6" />
+          </clipPath>
         </defs>
 
-        {/* Space Window Frame */}
-        <rect x="270" y="64" width="420" height="220" rx="28" fill="#040814" stroke="#1E3A5F" strokeWidth="6" />
+        {/* ==================== ROOM ARCHITECTURE (WALL PANELS & FLOOR DEPTH) ==================== */}
+        <g className="pointer-events-none">
+          {/* Subtle Spacecraft Wall Panel Seams */}
+          <line x1="90" y1="0" x2="90" y2="372" stroke="#1E3A5F" strokeWidth="1.2" opacity="0.28" />
+          <line x1="252" y1="0" x2="252" y2="372" stroke="#1E3A5F" strokeWidth="1.2" opacity="0.25" />
+          <line x1="708" y1="0" x2="708" y2="372" stroke="#1E3A5F" strokeWidth="1.2" opacity="0.25" />
+          <line x1="870" y1="0" x2="870" y2="372" stroke="#1E3A5F" strokeWidth="1.2" opacity="0.28" />
+
+          {/* Perspective Floor Grid Lines */}
+          <g stroke="#1E3A5F" strokeWidth="1.2" opacity="0.28">
+            <line x1="160" y1="378" x2="20" y2="600" />
+            <line x1="320" y1="378" x2="230" y2="600" />
+            <line x1="480" y1="378" x2="480" y2="600" />
+            <line x1="640" y1="378" x2="730" y2="600" />
+            <line x1="800" y1="378" x2="940" y2="600" />
+            <line x1="0" y1="435" x2="960" y2="435" opacity="0.45" />
+            <line x1="0" y1="515" x2="960" y2="515" opacity="0.35" />
+          </g>
+
+          {/* Moonlight Spill Cast onto Floor from Window */}
+          <polygon
+            points="278,378 682,378 790,565 170,565"
+            fill="url(#floorMoonSpill)"
+            opacity={sleeping ? 0.35 : 0.9}
+          />
+        </g>
+
+        {/* ==================== SPACE WINDOW (DEEP BEVEL + LIVE TYCOON MOON) ==================== */}
+        {/* Outer Recessed Wall Casing */}
+        <rect x="262" y="56" width="436" height="236" rx="34" fill="#091529" stroke="#1E3A5F" strokeWidth="3" />
+        <rect x="270" y="64" width="420" height="220" rx="28" fill="#040814" stroke="#2D5284" strokeWidth="5" />
 
         {/* Live-Synced Blue Moon Tycoon Inside Window */}
         {(() => {
@@ -454,7 +627,6 @@ export default function InteractiveRabbitRoom({
                 </g>
               )}
 
-              {/* Buildings on Moon Surface */}
               {/* 🏛️ Cathedral + Sky Beam */}
               {(b.cathedral || 0) > 0 && (
                 <g transform={`translate(${MX}, ${MY - MR})`}>
@@ -570,18 +742,40 @@ export default function InteractiveRabbitRoom({
                 </g>
               )}
 
-              {/* Window Glass Divider */}
-              <line x1="270" y1="174" x2="690" y2="174" stroke="#1E3A5F" strokeWidth="3" opacity="0.45" />
+              {/* Window Glass Divider & Diagonal Glass Sheen */}
+              <line x1="270" y1="174" x2="690" y2="174" stroke="#1E3A5F" strokeWidth="3" opacity="0.5" />
+              <polygon points="273,67 430,67 340,281 273,281" fill="url(#winGlassSheen)" />
             </g>
           );
         })()}
 
-        <line x1="0" y1="372" x2="960" y2="372" stroke="#1E3A5F" strokeWidth="3" />
+        {/* Window Sill Highlight */}
+        <rect x="266" y="283" width="428" height="8" rx="4" fill="#172D52" stroke="#38BDF8" strokeWidth="0.8" strokeOpacity="0.4" className="pointer-events-none" />
+
+        {/* Baseboard Molding Separating Wall & Floor */}
+        <rect x="0" y="366" width="960" height="12" fill="url(#roomBaseboardGrad)" className="pointer-events-none" />
+        <line x1="0" y1="366" x2="960" y2="366" stroke={rimCol} strokeWidth="1" opacity="0.35" className="pointer-events-none" />
+        <line x1="0" y1="378" x2="960" y2="378" stroke="#020617" strokeWidth="2" opacity="0.7" className="pointer-events-none" />
+
+        {/* Ambient Floating Light Motes */}
+        <g className="pointer-events-none">
+          {AMBIENT_MOTES.map((m, i) => (
+            <circle
+              key={`mote-${i}`}
+              cx={m.x}
+              cy={m.y}
+              r={m.r}
+              fill={sleeping ? '#64748B' : lampMode === 'warm' ? '#FDE68A' : '#BAE6FD'}
+              style={{ animation: `decorMoteDrift ${m.dur}s ease-in-out infinite ${m.delay}s` }}
+            />
+          ))}
+        </g>
 
         {/* Warm Lamp Ambient Glow */}
         {lampMode === 'warm' && !sleeping && placed.includes('lamp') && (
-          <circle cx="160" cy="222" r="210" fill="url(#warmLampHalo)" className="pointer-events-none" />
+          <circle cx="174" cy="230" r="230" fill="url(#warmLampHalo)" className="pointer-events-none" />
         )}
+
         {/* Night Dimming Veil When Sleeping */}
         {sleeping && (
           <rect
@@ -595,8 +789,9 @@ export default function InteractiveRabbitRoom({
           />
         )}
 
-        {/* ==================== 10 INTERACTIVE ROOM DECORS ==================== */}
-        {/* 1. RUG */}
+        {/* ==================== 10 REALISTIC INTERACTIVE ROOM DECORS ==================== */}
+
+        {/* 1. RUG — Plush Velvet Constellation Rug with Fringe Tassels */}
         {placed.includes('rug') && (
           <g
             onClick={handleRug}
@@ -607,32 +802,123 @@ export default function InteractiveRabbitRoom({
             }}
           >
             <title>🌌 พรมดาวตก — แตะเพื่อสะบัดเก็บฝุ่นดวงจันทร์</title>
-            <ellipse cx="480" cy="468" rx="185" ry="38" fill="#172554" stroke="#38BDF8" strokeWidth="2.5" strokeDasharray="10 6" opacity="0.88" />
+            {/* Floor Contact Shadow */}
+            <ellipse cx="480" cy="474" rx="196" ry="43" fill="rgba(0,0,0,0.45)" />
+            {/* Woven Tassels Left & Right */}
+            <g stroke="#7DD3FC" strokeWidth="1.6" strokeLinecap="round" opacity="0.65">
+              {[-18, -9, 0, 9, 18].map((dy, idx) => (
+                <React.Fragment key={`tas-${idx}`}>
+                  <line x1="286" y1={468 + dy} x2="274" y2={469 + dy} />
+                  <line x1="674" y1={468 + dy} x2="686" y2={469 + dy} />
+                </React.Fragment>
+              ))}
+            </g>
+            {/* Main Plush Rug Body */}
+            <ellipse cx="480" cy="468" rx="192" ry="40" fill="url(#rugVelvetGrad)" stroke="#1E3A8A" strokeWidth="3" />
+            {/* Double-Stitched Trim */}
+            <ellipse cx="480" cy="468" rx="184" ry="35" fill="none" stroke="#38BDF8" strokeWidth="1.5" strokeDasharray="9 5" opacity="0.82" />
+            <ellipse cx="480" cy="468" rx="166" ry="29" fill="none" stroke="#FBBF24" strokeWidth="0.9" strokeOpacity="0.4" />
+            {/* Subtle Embroidered Constellation & Orbit Pattern */}
+            <g opacity="0.45" className="pointer-events-none">
+              <ellipse cx="480" cy="468" rx="122" ry="18" fill="none" stroke="#7DD3FC" strokeWidth="0.8" strokeDasharray="4 6" />
+              <polyline points="355,465 390,458 425,470 462,462" fill="none" stroke="#BAE6FD" strokeWidth="0.8" />
+              <polyline points="520,464 560,473 602,461" fill="none" stroke="#BAE6FD" strokeWidth="0.8" />
+              <circle cx="355" cy="465" r="1.8" fill="#FDE68A" />
+              <circle cx="390" cy="458" r="1.5" fill="#FFFFFF" />
+              <circle cx="425" cy="470" r="1.8" fill="#7DD3FC" />
+              <circle cx="560" cy="473" r="1.8" fill="#FDE68A" />
+              <circle cx="602" cy="461" r="1.5" fill="#FFFFFF" />
+            </g>
           </g>
         )}
 
-        {/* 2. LAMP */}
-        {placed.includes('lamp') && (
-          <g onClick={handleLamp} style={{ cursor: 'pointer' }}>
-            <title>🌙 โคมไฟพระจันทร์เสี้ยว — แตะเพื่อสลับแสงห้อง / ปิดไฟเข้านอน</title>
-            <rect x="130" y="190" width="60" height="230" fill="transparent" />
-            <line x1="160" y1="410" x2="160" y2="235" stroke="#64748B" strokeWidth="5" />
-            <circle
-              cx="160"
-              cy="222"
-              r={sleeping ? 24 : 34}
-              fill={sleeping ? 'rgba(56,189,248,0.10)' : lampMode === 'warm' ? 'rgba(251,146,60,0.38)' : 'rgba(245,158,11,0.22)'}
-            />
-            <path
-              d="M 167 202 A 20 20 0 1 0 167 242 A 15 15 0 1 1 167 202 Z"
-              fill={sleeping ? '#94A3B8' : lampMode === 'warm' ? '#FB923C' : '#FBBF24'}
-              opacity={sleeping ? 0.55 : 1}
-            />
-            <ellipse cx="160" cy="414" rx="26" ry="7" fill="#334155" />
+        {/* 5. CASSETTE RACK — 2-Tier 90s Wall Shelf with Tapes & Showcase Cassette */}
+        {placed.includes('cassette') && (
+          <g onClick={handleCassette} className="decor-item" style={{ cursor: 'pointer' }}>
+            <title>📼 ชั้นม้วนเทปคาสเซ็ต 90s — แตะเพื่อสุ่มเปิดบันทึกเสียง</title>
+            {/* Wall Drop Shadow */}
+            <rect x="98" y="122" width="126" height="78" rx="7" fill="rgba(0,0,0,0.45)" />
+            {/* Wooden Wall Cabinet Frame */}
+            <rect x="94" y="116" width="126" height="78" rx="7" fill="url(#shelfWoodGrad)" stroke="#78350F" strokeWidth="2" />
+            {/* Inner Recessed Back */}
+            <rect x="100" y="122" width="114" height="66" rx="4" fill="#0B1325" />
+            {/* Middle Shelf Divider */}
+            <rect x="100" y="151" width="114" height="5" fill="#78350F" />
+            <line x1="100" y1="151" x2="214" y2="151" stroke="#D97706" strokeWidth="0.8" opacity="0.6" />
+
+            {/* Top Tier: Stacked Vintage Thai 90s Cassette Spines */}
+            <g>
+              <rect x="105" y="127" width="8" height="24" rx="1.2" fill="#EF4444" stroke="#7F1D1D" strokeWidth="0.6" />
+              <rect x="114" y="129" width="8" height="22" rx="1.2" fill="#F59E0B" stroke="#78350F" strokeWidth="0.6" />
+              <rect x="123" y="126" width="8" height="25" rx="1.2" fill="#38BDF8" stroke="#0369A1" strokeWidth="0.6" />
+              <rect x="132" y="128" width="8" height="23" rx="1.2" fill="#E2E8F0" stroke="#64748B" strokeWidth="0.6" />
+              <rect x="141" y="127" width="8" height="24" rx="1.2" fill="#A855F7" stroke="#581C87" strokeWidth="0.6" />
+              <rect x="150" y="130" width="8" height="21" rx="1.2" fill="#10B981" stroke="#065F46" strokeWidth="0.6" />
+              {/* Leaning Tape */}
+              <rect x="163" y="128" width="8" height="23" rx="1.2" fill="#FDE68A" stroke="#92400E" strokeWidth="0.6" transform="rotate(-14 167 148)" />
+              {/* Flat Stacked Tapes Right */}
+              <rect x="180" y="143" width="29" height="7" rx="1.2" fill="#38BDF8" />
+              <rect x="182" y="136" width="27" height="6.5" rx="1.2" fill="#F472B6" />
+            </g>
+
+            {/* Bottom Tier: Hero Front-Facing Cassette Tape */}
+            <g transform="translate(115, 160)">
+              <rect x="0" y="0" width="84" height="25" rx="3.5" fill="#1E293B" stroke="#94A3B8" strokeWidth="1" />
+              {/* Retro Cream/Orange Label */}
+              <rect x="5" y="3" width="74" height="15" rx="2" fill="#FEF3C7" />
+              <rect x="5" y="3" width="74" height="4" rx="1" fill="#F59E0B" />
+              {/* Clear Tape Window & Magnetic Spools */}
+              <rect x="18" y="8" width="48" height="9" rx="2" fill="#0F172A" />
+              <circle cx="30" cy="12.5" r="3.6" fill="#E2E8F0" stroke="#475569" strokeWidth="1" />
+              <circle cx="30" cy="12.5" r="1.4" fill="#0F172A" />
+              <circle cx="54" cy="12.5" r="3.6" fill="#E2E8F0" stroke="#475569" strokeWidth="1" />
+              <circle cx="54" cy="12.5" r="1.4" fill="#0F172A" />
+              <rect x="34" y="10.5" width="16" height="4" fill="#78350F" opacity="0.85" />
+              {/* Bottom Trapezoid Capstan Area */}
+              <polygon points="18,25 22,20 62,20 66,25" fill="#0F172A" />
+            </g>
           </g>
         )}
 
-        {/* 3. BONSAI */}
+        {/* 7. POSTER — Framed TBMA Nebula Poster with Glass Glare & Wall Shadow */}
+        {placed.includes('poster') && (
+          <g onClick={handlePoster} className="decor-item" style={{ cursor: 'pointer' }}>
+            <title>🖼️ โปสเตอร์สมาคม Blue Moon — แตะเพื่อดูบอร์ดสถิติลับ</title>
+            {/* Wall Drop Shadow */}
+            <rect x="744" y="94" width="110" height="138" rx="9" fill="rgba(0,0,0,0.48)" />
+            {/* Metallic Outer Frame */}
+            <rect x="739" y="88" width="112" height="138" rx="9" fill="#0F1E38" stroke="#38BDF8" strokeWidth="2.4" />
+            {/* Inner Matte Border */}
+            <rect x="745" y="94" width="100" height="126" rx="6" fill="#1E293B" />
+            {/* Poster Artwork Clipped */}
+            <g clipPath="url(#posterInnerClip)">
+              <rect x="748" y="96" width="94" height="122" fill="url(#posterBgGrad)" />
+              {/* Soft Nebula Glow */}
+              <circle cx="795" cy="144" r="42" fill="#38BDF8" opacity="0.16" />
+              <circle cx="775" cy="170" r="30" fill="#A855F7" opacity="0.14" />
+              {/* Tiny Stars */}
+              <circle cx="762" cy="112" r="1.2" fill="#FFFFFF" opacity="0.9" />
+              <circle cx="826" cy="116" r="1.5" fill="#7DD3FC" opacity="0.9" />
+              <circle cx="760" cy="176" r="1.1" fill="#FDE68A" opacity="0.85" />
+              <circle cx="830" cy="166" r="1.3" fill="#FFFFFF" opacity="0.8" />
+              {/* Glowing Crescent Emblem */}
+              <circle cx="795" cy="142" r="24" fill="#38BDF8" opacity="0.22" />
+              <circle cx="795" cy="142" r="20" fill="#38BDF8" />
+              <circle cx="803" cy="137" r="16.5" fill="#0A142C" />
+              {/* Star Sparkle Inside Crescent */}
+              <path d="M 806 135 L 807.5 138.5 L 811 140 L 807.5 141.5 L 806 145 L 804.5 141.5 L 801 140 L 804.5 138.5 Z" fill="#FDE68A" />
+              {/* Typography */}
+              <text x="795" y="189" fill="#E0F2FE" fontSize="12.5" fontWeight="bold" letterSpacing="1.6" textAnchor="middle">TBMA</text>
+              <line x1="766" y1="195" x2="824" y2="195" stroke="#38BDF8" strokeWidth="0.9" opacity="0.65" />
+              <text x="795" y="207" fill="#7DD3FC" fontSize="6.5" letterSpacing="1" textAnchor="middle">BLUE MOON</text>
+              {/* Diagonal Frame Glass Glare */}
+              <polygon points="748,96 798,96 748,162" fill="#FFFFFF" opacity="0.09" />
+              <polygon points="810,96 824,96 748,195 748,180" fill="#FFFFFF" opacity="0.06" />
+            </g>
+          </g>
+        )}
+
+        {/* 3. BONSAI — Glazed Ceramic Pot, Gnarled Trunk, Multi-Shade Foliage & Floating Spores */}
         {placed.includes('bonsai') && (
           <g
             onClick={handleBonsai}
@@ -640,51 +926,276 @@ export default function InteractiveRabbitRoom({
             style={{ cursor: 'pointer' }}
           >
             <title>🪴 บอนไซเรืองแสง — แตะเพื่อรดน้ำเก็บแครอททอง</title>
-            <rect x="730" y="260" width="90" height="125" fill="transparent" />
-            <rect x="742" y="346" width="58" height="32" rx="6" fill="#92400E" stroke="#D97706" strokeWidth="2" />
-            <path d="M 771 346 Q 764 312 780 294" stroke="#78350F" strokeWidth="7" fill="none" />
-            <circle cx="755" cy="306" r="22" fill="#059669" />
-            <circle cx="786" cy="290" r="25" fill={bonsaiWater ? '#6EE7B7' : '#34D399'} />
-            <circle cx="792" cy="312" r="16" fill="#10B981" />
+            <rect x="726" y="256" width="100" height="136" fill="transparent" />
+            {/* Floor Contact Shadow */}
+            <ellipse cx="775" cy="385" rx="38" ry="8" fill="rgba(0,0,0,0.48)" />
+            {/* Ceramic Trapezoid Pot */}
+            <polygon points="744,352 806,352 798,383 752,383" fill="url(#potCeramicGrad)" stroke="#451A03" strokeWidth="1.4" />
+            {/* Pot Rim Lip & Highlight */}
+            <rect x="740" y="346" width="70" height="8" rx="3" fill="#D97706" stroke="#78350F" strokeWidth="1.2" />
+            <line x1="744" y1="348" x2="806" y2="348" stroke="#FDE68A" strokeWidth="1" opacity="0.45" />
+            {/* Soil, Moss & Decorative Pebbles */}
+            <ellipse cx="775" cy="346" rx="28" ry="4.5" fill="#29150A" />
+            <ellipse cx="766" cy="345" rx="11" ry="3" fill="#065F46" />
+            <ellipse cx="788" cy="346" rx="4.5" ry="2" fill="#94A3B8" />
+            <ellipse cx="755" cy="347" rx="3.5" ry="1.6" fill="#CBD5E1" />
+
+            {/* Gnarled Twisted Trunk, Exposed Roots & Branches */}
+            <g stroke="#5C2D16" strokeLinecap="round" fill="none">
+              <path d="M 762 346 Q 772 342 775 335" strokeWidth="4.5" />
+              <path d="M 786 346 Q 777 343 775 335" strokeWidth="4" />
+              <path d="M 775 344 C 763 330, 761 312, 779 296" strokeWidth="8" />
+              <path d="M 775 344 C 763 330, 761 312, 779 296" stroke="#854D27" strokeWidth="2.2" />
+              {/* Secondary Branches */}
+              <path d="M 768 320 Q 756 314 750 307" strokeWidth="4.5" />
+              <path d="M 774 308 Q 786 306 795 310" strokeWidth="4" />
+            </g>
+
+            {/* Layered Glowing Foliage Canopies */}
+            <g>
+              {/* Back Shadow Leaves */}
+              <ellipse cx="748" cy="309" rx="19" ry="13" fill="#065F46" />
+              <ellipse cx="798" cy="313" rx="18" ry="12" fill="#065F46" />
+              <ellipse cx="778" cy="291" rx="26" ry="18" fill="#047857" />
+              {/* Mid Lit Leaves */}
+              <ellipse cx="746" cy="304" rx="16" ry="11" fill="url(#bonsaiLeafGrad)" />
+              <ellipse cx="797" cy="309" rx="15" ry="10" fill="url(#bonsaiLeafGrad)" />
+              <ellipse cx="777" cy="285" rx="23" ry="16" fill="url(#bonsaiLeafGrad)" />
+              {/* Top Specular Foliage Highlights */}
+              <ellipse cx="771" cy="278" rx="12" ry="6" fill="#A7F3D0" opacity="0.45" />
+              <ellipse cx="743" cy="299" rx="7" ry="4" fill="#A7F3D0" opacity="0.4" />
+              {/* Tiny Golden Blossom Buds */}
+              <circle cx="764" cy="287" r="2.2" fill="#FDE68A" />
+              <circle cx="789" cy="282" r="2.5" fill="#FBBF24" />
+              <circle cx="799" cy="306" r="2" fill="#FDE68A" />
+            </g>
+
+            {/* Floating Glowing Spores */}
+            <g className="pointer-events-none">
+              <circle cx="755" cy="282" r="1.7" fill="#6EE7B7" style={{ animation: 'decorSporeFloat 3.2s ease-in-out infinite' }} />
+              <circle cx="786" cy="270" r="2" fill="#FDE68A" style={{ animation: 'decorSporeFloat 3.8s ease-in-out infinite 1.2s' }} />
+              <circle cx="804" cy="294" r="1.5" fill="#A7F3D0" style={{ animation: 'decorSporeFloat 2.9s ease-in-out infinite 0.6s' }} />
+            </g>
+
             {bonsaiWater && (
-              <text x="772" y="265" textAnchor="middle" fontSize="18" style={{ animation: 'sanctuaryBubble 0.8s ease-out forwards' }}>💧</text>
+              <text x="775" y="256" textAnchor="middle" fontSize="18" style={{ animation: 'sanctuaryBubble 0.8s ease-out forwards' }}>💧</text>
             )}
           </g>
         )}
 
-        {/* 4. VINYL PLAYER */}
-        {placed.includes('vinyl') && (
-          <g onClick={handleVinyl} style={{ cursor: 'pointer' }}>
-            <title>💿 เครื่องเล่นแผ่นเสียง — แตะเพื่อเปิด/ปิดเพลง Lo-Fi</title>
-            <rect x="115" y="438" width="96" height="44" rx="8" fill="#1E293B" stroke={lofiPlaying ? '#34D399' : '#38BDF8'} strokeWidth="2" />
-            <g style={{ transformOrigin: '152px 460px', animation: lofiPlaying ? 'sanctuarySpin 2.5s linear infinite' : undefined }}>
-              <circle cx="152" cy="460" r="16" fill="#050811" stroke="#38BDF8" strokeWidth="1.5" />
-              <line x1="152" y1="446" x2="152" y2="453" stroke="#38BDF8" strokeWidth="1.5" />
-              <circle cx="152" cy="460" r="5" fill="#F59E0B" />
+        {/* 10. GALAXY FISHBOWL — On Round Wooden Side Table, Thick Glass Rim, Plants & Animated Fantail */}
+        {placed.includes('fish') && (
+          <g
+            onClick={handleFish}
+            className={isReady('fish') ? 'decor-ready' : 'decor-item'}
+            style={{ cursor: 'pointer' }}
+          >
+            <title>🐟 โหลปลากาแล็กซี — แตะเพื่อให้อาหารปลา</title>
+            {/* Floor Contact Shadow under Side Table */}
+            <ellipse cx="228" cy="424" rx="28" ry="6.5" fill="rgba(0,0,0,0.48)" />
+            {/* Sleek Wooden Side Table */}
+            <line x1="212" y1="391" x2="207" y2="422" stroke="#451A03" strokeWidth="3.2" strokeLinecap="round" />
+            <line x1="244" y1="391" x2="249" y2="422" stroke="#451A03" strokeWidth="3.2" strokeLinecap="round" />
+            <line x1="228" y1="392" x2="228" y2="424" stroke="#78350F" strokeWidth="3.2" strokeLinecap="round" />
+            <ellipse cx="228" cy="390" rx="32" ry="7.5" fill="url(#fishTableWood)" stroke="#451A03" strokeWidth="1.2" />
+            <ellipse cx="228" cy="388.5" rx="28" ry="5" fill="#B45309" opacity="0.35" />
+
+            {/* Bowl Contact Shadow on Tabletop */}
+            <ellipse cx="228" cy="388" rx="18" ry="4" fill="rgba(0,0,0,0.42)" />
+
+            {/* Glass Bowl Interior Clipped */}
+            <g clipPath="url(#fishBowlClip)">
+              {/* Water Fill */}
+              <rect x="198" y="346" width="60" height="44" fill="url(#fishWaterGrad)" />
+              {/* Glowing Neon Gravel Bed */}
+              <ellipse cx="228" cy="386" rx="24" ry="6" fill="#0F172A" />
+              <circle cx="216" cy="384" r="2.2" fill="#38BDF8" opacity="0.85" />
+              <circle cx="223" cy="386" r="2.5" fill="#A855F7" opacity="0.85" />
+              <circle cx="231" cy="385" r="2.1" fill="#34D399" opacity="0.85" />
+              <circle cx="239" cy="384" r="2.3" fill="#FBBF24" opacity="0.85" />
+              {/* Aquatic Plants */}
+              <path d="M 212 384 Q 207 372 213 362" stroke="#34D399" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+              <path d="M 216 385 Q 219 374 215 366" stroke="#10B981" strokeWidth="2" fill="none" strokeLinecap="round" />
+              <path d="M 244 384 Q 248 373 242 364" stroke="#34D399" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+              {/* Water Surface Meniscus */}
+              <ellipse cx="228" cy="347" rx="25" ry="3.8" fill="#BAE6FD" opacity="0.45" />
+
+              {/* Animated Galaxy Fantail Fish */}
+              <g style={{ transformOrigin: '226px 366px', animation: 'decorFishSwim 5.2s ease-in-out infinite' }}>
+                <g transform={fishBubbles ? 'translate(0,-5)' : undefined}>
+                  {/* Translucent Flowing Tail Fin */}
+                  <path d="M 231 366 Q 240 359 244 362 Q 238 366 244 371 Q 238 373 231 367 Z" fill="#FDE68A" opacity="0.8" />
+                  {/* Top Dorsal Fin */}
+                  <path d="M 223 362 Q 228 357 232 363 Z" fill="#FB923C" opacity="0.85" />
+                  {/* Fish Body */}
+                  <ellipse cx="225" cy="366" rx="7.5" ry="4.5" fill="url(#fishBodyGrad)" />
+                  {/* Eye */}
+                  <circle cx="220.5" cy="365" r="1.2" fill="#0F172A" />
+                  <circle cx="220.1" cy="364.6" r="0.45" fill="#FFFFFF" />
+                </g>
+              </g>
+
+              {/* Continuous Ambient Air Bubbles */}
+              <circle cx="218" cy="362" r="1.4" fill="#E0F2FE" style={{ animation: 'decorSporeFloat 2.4s linear infinite' }} />
+              <circle cx="235" cy="368" r="1.1" fill="#BAE6FD" style={{ animation: 'decorSporeFloat 3.1s linear infinite 1.1s' }} />
             </g>
-            <line x1="186" y1="446" x2={lofiPlaying ? '164' : '174'} y2={lofiPlaying ? '462' : '458'} stroke="#CBD5E1" strokeWidth="3" />
-            {lofiPlaying && (
+
+            {/* Thick Glass Bowl Shell & Rim */}
+            <circle cx="228" cy="360" r="28" fill="none" stroke="#7DD3FC" strokeWidth="2.2" opacity="0.85" />
+            <ellipse cx="228" cy="334.5" rx="15" ry="3.5" fill="rgba(186,230,253,0.18)" stroke="#BAE6FD" strokeWidth="1.8" />
+            {/* Curved Specular Glass Highlights */}
+            <path d="M 207 352 A 23 23 0 0 1 217 338" fill="none" stroke="#FFFFFF" strokeWidth="2.5" strokeLinecap="round" opacity="0.55" />
+            <path d="M 245 372 A 23 23 0 0 1 236 382" fill="none" stroke="#BAE6FD" strokeWidth="1.5" strokeLinecap="round" opacity="0.35" />
+
+            {/* Feeding Burst Bubbles */}
+            {fishBubbles && (
               <>
-                <text x="142" y="426" fill="#38BDF8" fontSize="15" fontWeight="bold" style={{ animation: 'sanctuaryBubble 1.6s infinite' }}>♪</text>
-                <text x="174" y="418" fill="#F472B6" fontSize="13" fontWeight="bold" style={{ animation: 'sanctuaryBubble 1.9s infinite 0.5s' }}>♫</text>
+                <circle cx="222" cy="336" r="3" fill="#BAE6FD" style={{ animation: 'sanctuaryBubble 0.9s ease-out forwards' }} />
+                <circle cx="236" cy="330" r="3.8" fill="#7DD3FC" style={{ animation: 'sanctuaryBubble 1.1s ease-out forwards' }} />
               </>
             )}
           </g>
         )}
 
-        {/* 5. CASSETTE RACK */}
-        {placed.includes('cassette') && (
-          <g onClick={handleCassette} style={{ cursor: 'pointer' }}>
-            <title>📼 ชั้นม้วนเทปคาสเซ็ต 90s — แตะเพื่อสุ่มเปิดบันทึกเสียง</title>
-            <rect x="108" y="135" width="112" height="58" rx="8" fill="#0B1325" stroke="#F59E0B" strokeWidth="2" />
-            <rect x="120" y="148" width="88" height="22" rx="3" fill="#FDE68A" />
-            <circle cx="144" cy="159" r="5.5" fill="#050811" />
-            <circle cx="184" cy="159" r="5.5" fill="#050811" />
-            <line x1="150" y1="159" x2="178" y2="159" stroke="#050811" strokeWidth="3" />
+        {/* 2. LAMP — Modern Arched Moon Floor Lamp with Metallic Base, Craters & Light Cone */}
+        {placed.includes('lamp') && (
+          <g onClick={handleLamp} className="decor-item" style={{ cursor: 'pointer' }}>
+            <title>🌙 โคมไฟพระจันทร์เสี้ยว — แตะเพื่อสลับแสงห้อง / ปิดไฟเข้านอน</title>
+            <rect x="122" y="195" width="76" height="232" fill="transparent" />
+            {/* Downward Light Cone */}
+            {!sleeping && (
+              <polygon
+                points="162,235 186,235 228,425 112,425"
+                fill="url(#lampLightCone)"
+                className="pointer-events-none"
+              />
+            )}
+            {/* Floor Contact Shadow */}
+            <ellipse cx="148" cy="419" rx="30" ry="7.5" fill="rgba(0,0,0,0.52)" />
+            {/* Domed Brushed-Metal Base + Foot Switch */}
+            <ellipse cx="148" cy="416" rx="25" ry="7" fill="#1E293B" stroke="#475569" strokeWidth="1.2" />
+            <path d="M 127 415 Q 148 403 169 415 Z" fill="url(#lampMetalGrad)" />
+            <rect x="172" y="413" width="9" height="4" rx="2" fill={sleeping ? '#475569' : '#38BDF8'} />
+            {/* Sleek Arched Pole (Arc Lamp) */}
+            <path d="M 148 409 L 148 250 Q 148 206 174 206 L 174 216" fill="none" stroke="url(#lampMetalGrad)" strokeWidth="5.2" strokeLinecap="round" />
+            <path d="M 146.5 405 L 146.5 250 Q 146.5 208 172 208" fill="none" stroke="#CBD5E1" strokeWidth="1.1" opacity="0.45" />
+            {/* Socket Cap */}
+            <rect x="169" y="213" width="10" height="6" rx="2" fill="#334155" stroke="#94A3B8" strokeWidth="0.8" />
+            {/* Outer Lamp Glow */}
+            <circle
+              cx="174"
+              cy="235"
+              r={sleeping ? 20 : 38}
+              fill={sleeping ? 'rgba(56,189,248,0.08)' : lampMode === 'warm' ? 'rgba(251,146,60,0.34)' : 'rgba(245,158,11,0.24)'}
+            />
+            {/* Glowing 3D Crescent Shade with Subtle Craters */}
+            <path
+              d="M 182 215 A 21 21 0 1 0 182 255 A 15.5 15.5 0 1 1 182 215 Z"
+              fill="url(#lampShadeGrad)"
+              stroke={sleeping ? '#64748B' : '#FEF3C7'}
+              strokeWidth="1"
+              opacity={sleeping ? 0.6 : 1}
+            />
+            {/* Tiny Moon Craters & Inner Bulb Filament */}
+            <circle cx="163" cy="231" r="2.6" fill="rgba(146,64,14,0.22)" />
+            <circle cx="168" cy="244" r="1.9" fill="rgba(146,64,14,0.2)" />
+            {!sleeping && <circle cx="174" cy="235" r="3" fill="#FFFBEB" opacity="0.85" />}
           </g>
         )}
 
-        {/* 6. TELESCOPE */}
+        {/* 8. CUSHION — Plush Stitched Beanbag that Squishes When Rabbit Sits */}
+        {placed.includes('cushion') && (
+          <g
+            onClick={handleCushion}
+            className="decor-item"
+            style={{
+              cursor: 'pointer',
+              transformOrigin: '305px 464px',
+              transform: sittingOnCushion ? 'translateY(3px) scale(1.04, 0.91)' : 'none',
+              transition: 'transform 0.25s ease'
+            }}
+          >
+            <title>🛋️ เบาะดาวนุ่มนิ่ม — แตะเพื่อเรียกน้องมานั่งพักฟื้นพลังงาน</title>
+            {/* Floor Contact Shadow */}
+            <ellipse cx="305" cy="466" rx="64" ry="18" fill="rgba(0,0,0,0.48)" />
+            {/* Beanbag Plush Body */}
+            <path
+              d="M 247 454 C 247 428, 275 424, 305 425 C 335 424, 363 428, 363 454 C 363 470, 338 474, 305 474 C 272 474, 247 470, 247 454 Z"
+              fill="url(#cushionVelvetGrad)"
+              stroke={sittingOnCushion ? '#FDE68A' : '#C084FC'}
+              strokeWidth="2.2"
+            />
+            {/* Stitched Seam & Fabric Wrinkle Folds */}
+            <path d="M 255 456 Q 305 466 355 456" fill="none" stroke="#4C1D95" strokeWidth="1.8" opacity="0.7" />
+            <path d="M 262 442 Q 280 436 296 440" fill="none" stroke="#E9D5FF" strokeWidth="1.2" opacity="0.35" strokeLinecap="round" />
+            <path d="M 318 439 Q 336 436 348 443" fill="none" stroke="#E9D5FF" strokeWidth="1.1" opacity="0.28" strokeLinecap="round" />
+            {/* Embroidered Gold Crescent & Stars */}
+            <path d="M 308 440 A 6.5 6.5 0 1 0 308 452 A 4.8 4.8 0 1 1 308 440 Z" fill="#FDE68A" opacity="0.88" />
+            <circle cx="286" cy="446" r="1.6" fill="#FDE68A" opacity="0.75" />
+            <circle cx="324" cy="445" r="1.5" fill="#FDE68A" opacity="0.75" />
+          </g>
+        )}
+
+        {/* 4. VINYL PLAYER — 2.5D Hi-Fi Cabinet, Acrylic Lid, Grooved Disc & LED */}
+        {placed.includes('vinyl') && (
+          <g onClick={handleVinyl} className="decor-item" style={{ cursor: 'pointer' }}>
+            <title>💿 เครื่องเล่นแผ่นเสียง — แตะเพื่อเปิด/ปิดเพลง Lo-Fi</title>
+            {/* Floor Contact Shadow */}
+            <ellipse cx="163" cy="492" rx="62" ry="11" fill="rgba(0,0,0,0.52)" />
+            {/* Short Tapered Legs */}
+            <line x1="120" y1="478" x2="115" y2="491" stroke="#475569" strokeWidth="3.5" strokeLinecap="round" />
+            <line x1="206" y1="478" x2="211" y2="491" stroke="#475569" strokeWidth="3.5" strokeLinecap="round" />
+            {/* Open Propped Acrylic Dust Cover */}
+            <polygon
+              points="113,440 124,412 214,412 208,440"
+              fill="rgba(186,230,253,0.11)"
+              stroke="#7DD3FC"
+              strokeWidth="1.2"
+              strokeOpacity="0.45"
+            />
+            <line x1="132" y1="414" x2="122" y2="438" stroke="#FFFFFF" strokeWidth="1.8" opacity="0.22" />
+            {/* 2.5D Cabinet Base (Front Face + Angled Top Deck) */}
+            <rect x="110" y="456" width="106" height="24" rx="5" fill="url(#vinylWoodGrad)" stroke={lofiPlaying ? '#34D399' : '#38BDF8'} strokeWidth="1.8" />
+            <polygon points="110,458 118,438 208,438 216,458" fill="url(#vinylDeckTop)" stroke="#475569" strokeWidth="1.2" />
+            {/* Front Panel Controls & Glowing Power LED */}
+            <circle cx="124" cy="468" r="2.8" fill={lofiPlaying ? '#34D399' : '#F43F5E'} />
+            <rect x="134" y="466" width="26" height="4" rx="2" fill="#0F172A" />
+            <circle cx="192" cy="468" r="4" fill="#0F172A" stroke="#94A3B8" strokeWidth="1" />
+            <circle cx="204" cy="468" r="4" fill="#0F172A" stroke="#94A3B8" strokeWidth="1" />
+
+            {/* Turntable Platter & Spinning Vinyl Record */}
+            <ellipse cx="152" cy="448" rx="24" ry="8.5" fill="#0F172A" stroke="#64748B" strokeWidth="1" />
+            <g style={{ transformOrigin: '152px 447px', animation: lofiPlaying ? 'sanctuarySpin 2.6s linear infinite' : undefined }}>
+              <ellipse cx="152" cy="447" rx="21.5" ry="7.2" fill="url(#vinylDiscSheen)" stroke="#38BDF8" strokeWidth="0.9" />
+              <ellipse cx="152" cy="447" rx="16" ry="5.2" fill="none" stroke="#334155" strokeWidth="0.7" />
+              <ellipse cx="152" cy="447" rx="11" ry="3.5" fill="none" stroke="#334155" strokeWidth="0.7" />
+              <ellipse cx="152" cy="447" rx="6.5" ry="2.2" fill="#F59E0B" />
+              <circle cx="152" cy="447" r="1.2" fill="#020617" />
+              <line x1="152" y1="440" x2="152" y2="444" stroke="#7DD3FC" strokeWidth="1.1" opacity="0.8" />
+            </g>
+
+            {/* Tonearm Assembly & Stylus Head */}
+            <circle cx="192" cy="443" r="4.5" fill="#94A3B8" stroke="#1E293B" strokeWidth="1" />
+            <polyline
+              points={lofiPlaying ? '192,443 181,449 169,449' : '192,443 196,450 188,452'}
+              fill="none"
+              stroke="#E2E8F0"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+
+            {/* Floating Musical Notes when Playing */}
+            {lofiPlaying && (
+              <>
+                <text x="142" y="422" fill="#38BDF8" fontSize="15" fontWeight="bold" style={{ animation: 'sanctuaryBubble 1.6s infinite' }}>♪</text>
+                <text x="176" y="414" fill="#F472B6" fontSize="13" fontWeight="bold" style={{ animation: 'sanctuaryBubble 1.9s infinite 0.5s' }}>♫</text>
+              </>
+            )}
+          </g>
+        )}
+
+        {/* 6. TELESCOPE — 3-Legged Tripod, Shaded Optical Tube, Finderscope & Glowing Lens */}
         {placed.includes('telescope') && (
           <g
             onClick={handleTelescope}
@@ -692,36 +1203,48 @@ export default function InteractiveRabbitRoom({
             style={{ cursor: 'pointer' }}
           >
             <title>🔭 กล้องโทรทรรศน์ดูโลก — แตะเพื่อส่องดูท้องฟ้าและจับดาวตก</title>
-            <rect x="735" y="380" width="90" height="115" fill="transparent" />
-            <line x1="775" y1="418" x2="750" y2="490" stroke="#94A3B8" strokeWidth="4" />
-            <line x1="775" y1="418" x2="802" y2="490" stroke="#94A3B8" strokeWidth="4" />
-            <g transform="translate(775,412) rotate(-25)">
-              <rect x="-38" y="-10" width="74" height="20" rx="5" fill="#E2E8F0" stroke="#38BDF8" strokeWidth="2" />
-              <rect x="30" y="-13" width="13" height="26" rx="3" fill="#0284C7" />
+            <rect x="728" y="374" width="102" height="126" fill="transparent" />
+            {/* Floor Contact Shadow */}
+            <ellipse cx="776" cy="493" rx="44" ry="8.5" fill="rgba(0,0,0,0.48)" />
+            {/* 3-Legged Metallic Tripod + Center Tray */}
+            <line x1="775" y1="422" x2="775" y2="489" stroke="#475569" strokeWidth="3.2" strokeLinecap="round" />
+            <line x1="775" y1="422" x2="746" y2="492" stroke="#94A3B8" strokeWidth="4" strokeLinecap="round" />
+            <line x1="775" y1="422" x2="806" y2="492" stroke="#94A3B8" strokeWidth="4" strokeLinecap="round" />
+            {/* Tripod Spreader Bar */}
+            <line x1="757" y1="466" x2="795" y2="466" stroke="#64748B" strokeWidth="2.4" />
+            <rect x="769" y="463" width="14" height="5" rx="2" fill="#334155" />
+            {/* Equatorial Mount Head */}
+            <rect x="767" y="413" width="16" height="12" rx="3" fill="#1E293B" stroke="#64748B" strokeWidth="1.2" />
+
+            {/* Optical Tube Assembly */}
+            <g transform="translate(775,409) rotate(-26)">
+              {/* Mini Finderscope on Top */}
+              <line x1="-10" y1="-11" x2="-10" y2="-16" stroke="#94A3B8" strokeWidth="1.8" />
+              <line x1="6" y1="-11" x2="6" y2="-16" stroke="#94A3B8" strokeWidth="1.8" />
+              <rect x="-18" y="-19.5" width="30" height="5" rx="2" fill="#334155" stroke="#7DD3FC" strokeWidth="0.9" />
+
+              {/* Main Shaded Cylindrical Tube */}
+              <rect x="-36" y="-10.5" width="66" height="21" rx="4" fill="url(#scopeTubeGrad)" stroke="#475569" strokeWidth="1.2" />
+              {/* Specular Top Stripe */}
+              <line x1="-32" y1="-6.5" x2="26" y2="-6.5" stroke="#FFFFFF" strokeWidth="2" opacity="0.55" />
+              {/* Mounting Rings */}
+              <rect x="-14" y="-11.5" width="5" height="23" rx="1.5" fill="#1E293B" />
+              <rect x="8" y="-11.5" width="5" height="23" rx="1.5" fill="#1E293B" />
+
+              {/* Front Dew Shield & Glowing Blue Objective Lens */}
+              <rect x="28" y="-13" width="16" height="26" rx="3" fill="#0369A1" stroke="#7DD3FC" strokeWidth="1.4" />
+              <ellipse cx="44" cy="0" rx="3.5" ry="11.5" fill="#38BDF8" stroke="#BAE6FD" strokeWidth="1" />
+              <ellipse cx="43.5" cy="-3.5" rx="1.2" ry="4" fill="#FFFFFF" opacity="0.7" />
+
+              {/* Back Focuser & Eyepiece */}
+              <rect x="-46" y="-5" width="11" height="10" rx="2" fill="#334155" />
+              <rect x="-50" y="-9" width="6" height="9" rx="1.5" fill="#0F172A" stroke="#94A3B8" strokeWidth="1" />
+              <circle cx="-39" cy="6" r="2.8" fill="#F59E0B" />
             </g>
           </g>
         )}
 
-        {/* 7. POSTER */}
-        {placed.includes('poster') && (
-          <g onClick={handlePoster} style={{ cursor: 'pointer' }}>
-            <title>🖼️ โปสเตอร์สมาคม Blue Moon — แตะเพื่อดูบอร์ดสถิติลับ</title>
-            <rect x="742" y="96" width="104" height="132" rx="10" fill="#071329" stroke="#38BDF8" strokeWidth="2.5" />
-            <circle cx="794" cy="148" r="25" fill="#38BDF8" />
-            <circle cx="804" cy="142" r="20" fill="#071329" />
-            <text x="794" y="206" fill="#E0F2FE" fontSize="13" fontWeight="bold" textAnchor="middle">TBMA</text>
-          </g>
-        )}
-
-        {/* 8. CUSHION */}
-        {placed.includes('cushion') && (
-          <g onClick={handleCushion} style={{ cursor: 'pointer' }}>
-            <title>🛋️ เบาะดาวนุ่มนิ่ม — แตะเพื่อเรียกน้องมานั่งพักฟื้นพลังงาน</title>
-            <ellipse cx="305" cy="452" rx="56" ry="22" fill="#6D28D9" stroke={onCushion ? '#FDE68A' : '#C084FC'} strokeWidth="2.5" />
-          </g>
-        )}
-
-        {/* 9. TOY BOT */}
+        {/* 9. TOY BOT — Wheeled Companion Bot with Curved LED Face, Arms & Blinking Beacon */}
         {placed.includes('bot') && (
           <g
             onClick={handleBot}
@@ -732,34 +1255,69 @@ export default function InteractiveRabbitRoom({
             }}
           >
             <title>🤖 หุ่นยนต์เพื่อนเล่นจิ๋ว — แตะเพื่อปล่อยวิ่งเล่นกับน้อง</title>
-            <rect x="636" y="424" width="42" height="36" rx="9" fill="#334155" stroke="#38BDF8" strokeWidth="2" />
-            <circle cx="649" cy="440" r="4" fill={botRunning ? '#FBBF24' : '#34D399'} />
-            <circle cx="665" cy="440" r="4" fill={botRunning ? '#FBBF24' : '#34D399'} />
-            <line x1="657" y1="424" x2="657" y2="410" stroke="#38BDF8" strokeWidth="3" />
-            <circle cx="657" cy="406" r="5" fill="#F59E0B" />
-          </g>
-        )}
+            {/* Floor Contact Shadow */}
+            <ellipse cx="657" cy="468" rx="28" ry="6.5" fill="rgba(0,0,0,0.48)" />
+            {/* Wheeled Treads */}
+            <rect x="636" y="458" width="15" height="9" rx="4.5" fill="#1E293B" stroke="#64748B" strokeWidth="1.4" />
+            <rect x="663" y="458" width="15" height="9" rx="4.5" fill="#1E293B" stroke="#64748B" strokeWidth="1.4" />
+            <circle cx="643.5" cy="462.5" r="2.2" fill="#38BDF8" />
+            <circle cx="670.5" cy="462.5" r="2.2" fill="#38BDF8" />
 
-        {/* 10. GALAXY FISHBOWL */}
-        {placed.includes('fish') && (
-          <g
-            onClick={handleFish}
-            className={isReady('fish') ? 'decor-ready' : 'decor-item'}
-            style={{ cursor: 'pointer' }}
-          >
-            <title>🐟 โหลปลากาแล็กซี — แตะเพื่อให้อาหารปลา</title>
-            <circle cx="242" cy="364" r="30" fill="rgba(56,189,248,0.22)" stroke="#7DD3FC" strokeWidth="2.5" />
-            <path d="M 220 370 Q 242 360 264 370 A 25 25 0 0 1 220 370 Z" fill="rgba(14,165,233,0.45)" />
-            <g transform={fishBubbles ? 'translate(8,-4)' : undefined}>
-              <circle cx="239" cy="366" r="5.5" fill="#F59E0B" />
-              <polygon points="245,366 254,360 254,372" fill="#F59E0B" />
-            </g>
-            {fishBubbles && (
+            {/* Side Mechanical Arms */}
+            <path
+              d={botRunning ? 'M 634 438 Q 625 426 630 420' : 'M 634 440 Q 627 446 631 453'}
+              stroke="#94A3B8"
+              strokeWidth="3.8"
+              strokeLinecap="round"
+              fill="none"
+            />
+            <path
+              d={botRunning ? 'M 680 438 Q 689 426 684 420' : 'M 680 440 Q 687 446 683 453'}
+              stroke="#94A3B8"
+              strokeWidth="3.8"
+              strokeLinecap="round"
+              fill="none"
+            />
+
+            {/* Antenna & Blinking Beacon */}
+            <line x1="657" y1="421" x2="657" y2="407" stroke="#94A3B8" strokeWidth="2.8" strokeLinecap="round" />
+            <circle cx="657" cy="404" r="7" fill={botRunning ? 'rgba(251,191,36,0.35)' : 'rgba(56,189,248,0.28)'} />
+            <circle
+              cx="657"
+              cy="404"
+              r="4.2"
+              fill={botRunning ? '#FBBF24' : '#38BDF8'}
+              style={{ animation: 'decorBotBlink 2.2s infinite' }}
+            />
+
+            {/* Glossy Rounded Metallic Chassis */}
+            <rect x="634" y="420" width="46" height="40" rx="11" fill="url(#botChassisGrad)" stroke="#38BDF8" strokeWidth="1.8" />
+            <line x1="642" y1="423.5" x2="672" y2="423.5" stroke="#FFFFFF" strokeWidth="1.5" opacity="0.55" strokeLinecap="round" />
+
+            {/* Curved Dark Glass LED Visor */}
+            <rect x="640" y="427" width="34" height="19" rx="6" fill="#050811" stroke="#1E3A5F" strokeWidth="1.2" />
+            {botRunning ? (
+              /* Excited Happy Eyes when Playing */
               <>
-                <circle cx="234" cy="348" r="3" fill="#BAE6FD" style={{ animation: 'sanctuaryBubble 0.9s ease-out forwards' }} />
-                <circle cx="250" cy="342" r="4" fill="#7DD3FC" style={{ animation: 'sanctuaryBubble 1.1s ease-out forwards' }} />
+                <path d="M 646 438 Q 650 432 654 438" stroke="#FBBF24" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+                <path d="M 660 438 Q 664 432 668 438" stroke="#FBBF24" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+                <path d="M 653 442 Q 657 445 661 442" stroke="#F472B6" strokeWidth="1.6" fill="none" strokeLinecap="round" />
               </>
+            ) : (
+              /* Calm Glowing Eyes */
+              <g style={{ animation: 'decorBotBlink 4.2s infinite' }}>
+                <ellipse cx="650" cy="436.5" rx="3.4" ry="4" fill="#34D399" />
+                <ellipse cx="664" cy="436.5" rx="3.4" ry="4" fill="#34D399" />
+                <circle cx="649" cy="435" r="1.1" fill="#FFFFFF" />
+                <circle cx="663" cy="435" r="1.1" fill="#FFFFFF" />
+              </g>
             )}
+            {/* Visor Glass Reflection */}
+            <line x1="644" y1="429.5" x2="656" y2="429.5" stroke="#FFFFFF" strokeWidth="1.2" opacity="0.3" strokeLinecap="round" />
+
+            {/* Chest Power Core */}
+            <rect x="649" y="450" width="16" height="5" rx="2.5" fill="#0F172A" />
+            <circle cx="657" cy="452.5" r="2" fill={botRunning ? '#FBBF24' : '#38BDF8'} />
           </g>
         )}
 

@@ -4,6 +4,7 @@ import InteractiveRabbitRoom from './InteractiveRabbitRoom';
 import InteractiveColonyMoon from './InteractiveColonyMoon';
 import InteractiveCockpitHangar from './InteractiveCockpitHangar';
 import SanctuaryTutorialOverlay from './SanctuaryTutorialOverlay';
+import SanctuaryDailyCheckInModal from './SanctuaryDailyCheckInModal';
 import {
   STAGES,
   isStageUnlocked,
@@ -14,8 +15,11 @@ import {
   DECORS,
   HANGAR_SHOP,
   getHangarCost,
-  EVOLUTION_STAGES,
   ROOKIE_MISSIONS,
+  getDailyKeyGMT7,
+  canClaimDailyCheckIn,
+  computeDailyReward,  
+  EVOLUTION_STAGES,
   createDefaultState,
   fmtNum,
   fmtTime,
@@ -231,7 +235,7 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
   const [tourOpen, setTourOpen] = useState(
     () => !initialLoadRef.current.state.tutorial?.tourDone && !initialLoadRef.current.offline
   );
-  
+
   const [tourStep, setTourStep] = useState(0);
   const [missionsOpen, setMissionsOpen] = useState(false);
 
@@ -283,6 +287,63 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
       }
     }));
     showToast(`🎉 สำเร็จภารกิจ "${mission.title}" รับ ${mission.rewardTxt}!`);
+  };
+  // Daily Check-in State (รีเซ็ต 06:00 GMT+7)
+  const [dailyOpen, setDailyOpen] = useState(false);
+  const dailyAutoPromptedRef = useRef(false);
+  const canClaimDaily = canClaimDailyCheckIn(state);
+
+  useEffect(() => {
+    if (dailyAutoPromptedRef.current) return;
+    if (!offlineGain && !tourOpen && !activeRun && canClaimDaily) {
+      dailyAutoPromptedRef.current = true;
+      setDailyOpen(true);
+    }
+  }, [offlineGain, tourOpen, activeRun, canClaimDaily]);
+
+  const handleClaimDaily = () => {
+    if (!canClaimDailyCheckIn(state)) return;
+    const curCheck = state.dailyCheckIn || { lastClaimKey: '', step: 0, cycles: 0, freeOverclock: 0 };
+    const dayIdx = Math.min(6, Math.max(0, curCheck.step || 0));
+    const reward = computeDailyReward(state, dayIdx);
+
+    playSfx(state.sound, dayIdx === 6 ? 1120 : 920, 0.16, 'triangle', 0.065);
+
+    const nextStep = dayIdx >= 6 ? 0 : dayIdx + 1;
+    const nextCycles = dayIdx >= 6 ? (curCheck.cycles || 0) + 1 : (curCheck.cycles || 0);
+
+    let nextPet = { ...state.pet };
+    if (reward.fullCare) {
+      nextPet = { ...nextPet, hunger: 100, mood: 100, energy: 100, clean: 100, sleeping: false };
+    }
+
+    let nextState = {
+      ...state,
+      dust: state.dust + (reward.dust || 0),
+      lifetimeDust: state.lifetimeDust + (reward.dust || 0),
+      carrots: state.carrots + (reward.carrots || 0),
+      stardust: state.stardust + (reward.stardust || 0),
+      shards: state.shards + (reward.shards || 0),
+      pet: nextPet,
+      dailyCheckIn: {
+        lastClaimKey: getDailyKeyGMT7(),
+        step: nextStep,
+        cycles: nextCycles,
+        freeOverclock: (curCheck.freeOverclock || 0) + (reward.freeOverclock || 0)
+      }
+    };
+
+    if (reward.petXp) {
+      const xpRes = applyPetXp(nextState, reward.petXp);
+      nextState = { ...nextState, pet: xpRes.nextPet };
+    }
+    if (reward.boostSec) {
+      setBoostUntil((prev) => Math.max(Date.now(), prev) + reward.boostSec * 1000);
+    }
+
+    setState(nextState);
+    saveSanctuarySave(nextState, userId);
+    showToast(`📅 เช็กอินวันที่ ${dayIdx + 1} สำเร็จ! รับ ${reward.detail}`);
   };
   const [lofiPlaying, setLofiPlaying] = useState(false);
   const [onCushion, setOnCushion] = useState(false);
@@ -508,7 +569,7 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
 
   const spaceActionRef = useRef(null);
   spaceActionRef.current = () => {
-    if (activeRun || runSummary || offlineGain || tourOpen || missionsOpen) return;
+    if (activeRun || runSummary || offlineGain || tourOpen || missionsOpen || dailyOpen) return;
     if (activeView === 'colony') handleMineMoon(null);
     else if (activeView === 'rabbit') handlePatRabbit();
   };
@@ -645,8 +706,10 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
 
   const handleLaunch = (isRaid) => {
     const targetStageId = state.selectedStage || STAGES[0].id;
-    const ocActive = useOverclock && state.dust >= getOverclockCost(state.dust);
-    const ocSpend = ocActive ? getOverclockCost(state.dust) : 0;
+    const freeOc = state.dailyCheckIn?.freeOverclock || 0;
+    const usingFreeOc = useOverclock && freeOc > 0;
+    const ocActive = usingFreeOc || (useOverclock && state.dust >= getOverclockCost(state.dust));
+    const ocSpend = ocActive && !usingFreeOc ? getOverclockCost(state.dust) : 0;
 
     if (isRaid) {
       const cost = getRaidCost(state.raidsCleared) + ocSpend;
@@ -655,7 +718,10 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
         ...prev,
         dust: prev.dust - cost,
         pet: { ...prev.pet, sleeping: false },
-        overclockRuns: (prev.overclockRuns || 0) + (ocActive ? 1 : 0)
+        overclockRuns: (prev.overclockRuns || 0) + (ocActive ? 1 : 0),
+        dailyCheckIn: usingFreeOc
+          ? { ...(prev.dailyCheckIn || {}), freeOverclock: Math.max(0, (prev.dailyCheckIn?.freeOverclock || 1) - 1) }
+          : prev.dailyCheckIn
       }));
     } else {
       if (ocActive) {
@@ -663,13 +729,17 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
           ...prev,
           dust: Math.max(0, prev.dust - ocSpend),
           pet: { ...prev.pet, sleeping: false },
-          overclockRuns: (prev.overclockRuns || 0) + 1
+          overclockRuns: (prev.overclockRuns || 0) + 1,
+          dailyCheckIn: usingFreeOc
+            ? { ...(prev.dailyCheckIn || {}), freeOverclock: Math.max(0, (prev.dailyCheckIn?.freeOverclock || 1) - 1) }
+            : prev.dailyCheckIn
         }));
       } else if (state.pet.sleeping) {
         setState((prev) => ({ ...prev, pet: { ...prev.pet, sleeping: false } }));
         showToast(`☀️ ปลุก ${state.pet.name} ขึ้นยาน Co-Pilot แล้ว!`);
       }
     }
+    if (usingFreeOc) showToast('⚡ ใช้ตั๋ว Free Overclock! พลังยิง +25% ฟรีรอบนี้');
     setUseOverclock(false);
     setDrawerTab(null);
     setActiveRun({ isRaid, stageId: targetStageId, isOverclock: ocActive });
@@ -749,8 +819,9 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
   const moodTier = getMoodTier(state.pet.mood);
   const petStage = getPetStage(state.pet.lv);
   const decBuffs = getDecorBuffs(state.pet.placedDecor);
+  const freeOcTickets = state.dailyCheckIn?.freeOverclock || 0;
   const overclockCost = getOverclockCost(state.dust);
-  const canOverclock = state.dust >= overclockCost;
+  const canOverclock = freeOcTickets > 0 || state.dust >= overclockCost;
   const shipStats = getShipStats(state, useOverclock && canOverclock);
   const raidCost = getRaidCost(state.raidsCleared);
   const raidPct = Math.min(100, (state.dust / raidCost) * 100);
@@ -833,6 +904,7 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
           useOverclock={useOverclock}
           canOverclock={canOverclock}
           overclockCost={overclockCost}
+          freeOcTickets={freeOcTickets}
           raidReady={state.dust >= raidCost}
           onToggleOverclock={() => setUseOverclock((v) => !v)}
           onLaunch={handleLaunch}
@@ -866,6 +938,28 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
         </div>
 
         <div className="pointer-events-auto flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              playSfx(state.sound, 680, 0.06, 'sine', 0.04);
+              setDailyOpen(true);
+            }}
+            className={`relative px-2.5 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer transition-colors ${
+              canClaimDaily
+                ? 'bg-amber-400/20 border-amber-400 text-amber-200 shadow-[0_0_12px_rgba(251,191,36,0.45)]'
+                : 'bg-[#0B1325]/90 border-[#1E3A5F] text-sky-300 hover:border-sky-400'
+            }`}
+            title="เช็กอินรายวัน 7 วัน (รีเซ็ต 06:00 น. GMT+7)"
+          >
+            📅 เช็กอิน
+            {canClaimDaily && (
+              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping" />
+            )}
+            {canClaimDaily && (
+              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-400" />
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => {
@@ -1536,6 +1630,14 @@ export default function LunarSanctuaryModal({ onClose, userId }) {
           switchView('colony');
           setTourOpen(true);
         }}
+      />
+
+      {/* ==================== DAILY CHECK-IN (7-DAY LOOP) ==================== */}
+      <SanctuaryDailyCheckInModal
+        state={state}
+        open={dailyOpen}
+        onClose={() => setDailyOpen(false)}
+        onClaim={handleClaimDaily}
       />
     </div>
   );

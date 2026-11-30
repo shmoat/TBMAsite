@@ -47,6 +47,7 @@ export default function InteractiveCockpitHangar({
   useOverclock,
   canOverclock,
   overclockCost,
+  freeOcTickets = 0,
   raidReady,
   onToggleOverclock,
   onLaunch,
@@ -1111,9 +1112,13 @@ export default function InteractiveCockpitHangar({
               ? 'bg-amber-400/25 border-amber-400 text-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.4)]'
               : 'bg-[#0B1325]/92 border-[#1E3A5F] text-amber-300 hover:border-amber-400/70'
           }`}
-          title={`Dust Overclock (+25% DMG, +15% Fire) ใช้ ✨ ${fmtNum(overclockCost)}`}
+          title={
+            freeOcTickets > 0
+              ? `ใช้ตั๋ว Free Overclock ฟรี! (เหลือ ${freeOcTickets} ใบ)`
+              : `Dust Overclock (+25% DMG, +15% Fire) ใช้ ✨ ${fmtNum(overclockCost)}`
+          }
         >
-          ⚡ {ocOn ? 'ON' : 'OC'}
+          ⚡ {ocOn ? 'ON' : freeOcTickets > 0 ? `FREE×${freeOcTickets}` : 'OC'}
         </button>
 
         <button
