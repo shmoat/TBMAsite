@@ -43,6 +43,16 @@ export const GAME_RULES = {
     'เลือกแถบสี 4 แถบ (หลักที่ 1 → หลักที่ 2 → ตัวคูณ → ความคลาดเคลื่อน) แล้วกดทดสอบวงจร',
     'แตะที่แถบสีบนตัวต้านทานหรือป้ายด้านล่างเพื่อแก้เฉพาะแถบที่ต้องการได้ทันที',
     'มีโอกาสทดสอบ 3 ครั้ง หากพลาดครบ 3 ครั้งวงจรจะระเบิดพร้อมเฉลยแถบสีที่ถูกต้อง'
+  ],
+  slingshot: [
+    'ปรับมุมยิง (Angle) และแรงขับ (Power) หรือลากถอยหลังจากฐานยิงเพื่อปล่อยดาวเทียมเข้าสถานีเป้าหมาย',
+    'ไม่มีเส้นเล็งล่วงหน้า ต้องสังเกตวงแรงโน้มถ่วงของดาวเคราะห์แต่ละดวงแล้วปรับแก้จากเส้นประของนัดก่อนหน้า',
+    'มีเชื้อเพลิง 6 นัดต่อวัน จัดอันดับจากจำนวนนัดที่ใช้น้อยที่สุด หากเท่ากันวัดกันที่เวลาเร็วที่สุด'
+  ],
+  pigment_mix: [
+    'หยดแม่สี 5 ขวด (ฟ้าไซแอน, แดงชมพู, เหลือง, ขาว, ดำ) ลงถ้วยผสมสูงสุดรอบละ 12 หยด',
+    'กด "เทียบสีเลย!" เพื่อตรวจความเหมือน หากได้ ≥ 96.0% ถือว่าปรุงสำเร็จทันที (มีโอกาส 6 รอบต่อวัน)',
+    'จัดอันดับจากจำนวนรอบที่ใช้น้อยที่สุด หากเท่ากันวัดกันที่เวลาเร็วที่สุด'
   ]
 };
 
@@ -64,10 +74,8 @@ export const getUserActiveStreak = (user, todayStr) => {
 export const sortScores = (list, gIdx) => {
   return [...list].sort((a, b) => {
     if (gIdx === 2) return (b.score || 0) - (a.score || 0) || a.timeMs - b.timeMs;
-    if (gIdx === 4) return (a.score || 99) - (b.score || 99) || a.timeMs - b.timeMs;
-    if (gIdx === 5) return (b.score || 0) - (a.score || 0) || a.timeMs - b.timeMs;
-    if (gIdx === 6) return (b.score || 0) - (a.score || 0) || a.timeMs - b.timeMs;
-    if (gIdx === 8) return (b.score || 0) - (a.score || 0) || a.timeMs - b.timeMs;
+    if ([4, 9, 10].includes(gIdx)) return (a.score || 99) - (b.score || 99) || a.timeMs - b.timeMs;
+    if ([5, 6, 8].includes(gIdx)) return (b.score || 0) - (a.score || 0) || a.timeMs - b.timeMs;
     return a.timeMs - b.timeMs;
   });
 };
@@ -84,7 +92,7 @@ export const computeOverallStandings = (scoresList, sortScoresFn = sortScores) =
 
   const totals = {};
   Object.entries(byDate).forEach(([dateKey, dayList]) => {
-    for (let gIdx = 0; gIdx < 9; gIdx++) {
+    for (let gIdx = 0; gIdx < 11; gIdx++) {
       const gScores = dayList.filter((s) => s.gameIndex === gIdx);
       const valid = gScores.filter((s) => !(s.status === 'lost_bomb' || s.timeMs === Infinity || (s.status === 'lost' && !(gIdx === 2 && (s.score || 0) > 0))));
       const ranked = sortScoresFn([...valid], gIdx);

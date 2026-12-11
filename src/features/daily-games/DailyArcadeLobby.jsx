@@ -82,6 +82,8 @@ export default function DailyArcadeLobby({
     if (gIdx === 4) return `${rec.score || 0} ครั้ง • ${fmtTime(rec.timeMs)}`;
     if (gIdx === 5) return `${rec.score || 0} แต้ม`;
     if (gIdx === 6) return `${rec.score || 0} pt (${rec.maxTile || 0})`;
+    if (gIdx === 9) return `${rec.score || 0} นัด • ${fmtTime(rec.timeMs)}`;
+    if (gIdx === 10) return `${rec.score || 0} รอบ • ${fmtTime(rec.timeMs)}`;
     return fmtTime(rec.timeMs);
   };
 

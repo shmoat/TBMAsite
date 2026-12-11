@@ -9,6 +9,7 @@ import { GAME_RULES, sortScores, getPrevDateStr } from './gameUtils';
 import DailyArcadeLobby from './DailyArcadeLobby';
 import { SudokuGame, MinesweeperGame, FlagGuesserGame, SolitaireGame } from './games/GamesPart1';
 import { WordleGame, SnakeGame, Game2048, Game24, ResistorGame } from './games/GamesPart2';
+import { SlingshotGame, PigmentMixGame } from './games/GamesPart3';
 
 export default function DailyGamesPage({
   activeGameTab,
@@ -128,7 +129,7 @@ export default function DailyGamesPage({
         else {
           let isB = false;
           if (activeGameTab === 2) isB = (sc.score || 0) > (best[sc.userId].score || 0) || ((sc.score || 0) === (best[sc.userId].score || 0) && sc.timeMs < best[sc.userId].timeMs);
-          else if (activeGameTab === 4) isB = (sc.score || 99) < (best[sc.userId].score || 99) || ((sc.score || 99) === (best[sc.userId].score || 99) && sc.timeMs < best[sc.userId].timeMs);
+          else if ([4, 9, 10].includes(activeGameTab)) isB = (sc.score || 99) < (best[sc.userId].score || 99) || ((sc.score || 99) === (best[sc.userId].score || 99) && sc.timeMs < best[sc.userId].timeMs);
           else if ([5, 6, 8].includes(activeGameTab)) isB = (sc.score || 0) > (best[sc.userId].score || 0) || ((sc.score || 0) === (best[sc.userId].score || 0) && sc.timeMs < best[sc.userId].timeMs);
           else isB = sc.timeMs < best[sc.userId].timeMs;
           if (isB) best[sc.userId] = sc;
@@ -162,9 +163,9 @@ export default function DailyGamesPage({
         let up = false;
         if (!ext) up = true;
         else if (activeGameTab === 2 && (sVal > (ext.score || 0) || (sVal === (ext.score || 0) && fTime < ext.timeMs))) up = true;
-        else if (activeGameTab === 4 && (sVal < (ext.score || 99) || (sVal === (ext.score || 99) && fTime < ext.timeMs))) up = true;
+        else if ([4, 9, 10].includes(activeGameTab) && (sVal < (ext.score || 99) || (sVal === (ext.score || 99) && fTime < ext.timeMs))) up = true;
         else if ([5, 6, 8].includes(activeGameTab) && (sVal > (ext.score || 0) || (sVal === (ext.score || 0) && fTime < ext.timeMs))) up = true;
-        else if (![2, 4, 5, 6, 8].includes(activeGameTab) && fTime < ext.timeMs) up = true;
+        else if (![2, 4, 5, 6, 8, 9, 10].includes(activeGameTab) && fTime < ext.timeMs) up = true;
 
         if (up) {
           db.collection('bma_daily_scores').doc(`${todayStr}_${activeGameTab}_${currentUser.id}`).set({
@@ -212,11 +213,15 @@ export default function DailyGamesPage({
     else if (st === 'lost' && activeGameTab === 2) msg = `ทายธงพลาด! ถูกไปแค่ ${sc}/3 ประเทศ ในเกม ${GAMES[activeGameTab].name} 🏳️`;
     else if (st === 'lost' && activeGameTab === 4) msg = `ทายคำศัพท์ไม่ถูกใน ${GAMES[activeGameTab].name} (${todayStr})! พรุ่งนี้เอาใหม่นะ 🔤${gridStr ? `\n\n${gridStr}` : ''}`;
     else if (st === 'lost' && activeGameTab === 8) msg = `ต่อวงจรระเบิดตู้ม! ทายผิด 3 ครั้งในเกม ${GAMES[activeGameTab].name} 💥`;
+    else if (st === 'lost' && activeGameTab === 9) msg = `เหวี่ยงดาวเทียมพลาดเป้าครบ 6 นัดใน ${GAMES[activeGameTab].name}! 🪐${gridStr ? `\n\n${gridStr}` : ''}`;
+    else if (st === 'lost' && activeGameTab === 10) msg = `ปรุงสีไม่ทันใน ${GAMES[activeGameTab].name} (${todayStr})! พรุ่งนี้เอาใหม่ 🎨${gridStr ? `\n\n${gridStr}` : ''}`;
     else if (activeGameTab === 2) msg = `ทายถูก ${sc}/3 ประเทศ ใช้เวลา ${fmtTime(t)} ในเกม ${GAMES[activeGameTab].name}! 🏳️`;
     else if (activeGameTab === 4) msg = `Wordle (${todayStr}) ${sc}/6 • ใช้เวลา ${fmtTime(t)} 🔤${gridStr ? `\n\n${gridStr}` : ''}`;
     else if (activeGameTab === 5) msg = `ทำคะแนนได้ ${sc} 🍎 ใช้เวลา ${fmtTime(t)} ในเกม ${GAMES[activeGameTab].name}! 🐍`;
     else if (activeGameTab === 6) msg = `ทำคะแนนรวมไปได้ ${sc} คะแนน โดยได้เลขสูงสุดคือ [${mTile || 0}] 🟨 ในเกม ${GAMES[activeGameTab].name}! 😎`;
     else if (activeGameTab === 8) msg = `ต่อวงจรสำเร็จใน ${Math.max(1, 4 - Math.floor(sc / 100))} ครั้ง! ใช้เวลา ${fmtTime(t)} ในเกม ${GAMES[activeGameTab].name}! 🔌`;
+    else if (activeGameTab === 9) msg = `เหวี่ยงดาวเทียมเข้าสถานีสำเร็จใน ${sc}/6 นัด • ใช้เวลา ${fmtTime(t)} 🪐${gridStr ? `\n\n${gridStr}` : ''}`;
+    else if (activeGameTab === 10) msg = `ปรุงสีตามสั่งสำเร็จใน ${sc}/6 รอบ • ใช้เวลา ${fmtTime(t)} 🎨${gridStr ? `\n\n${gridStr}` : ''}`;
     else msg = `ทำเวลาไปได้ ${fmtTime(t)} ในเกม ${GAMES[activeGameTab].name}! ใครว่างมาท้าดวลกัน 😎`;
 
     const postId = 'post-' + Date.now();
@@ -256,11 +261,15 @@ export default function DailyGamesPage({
     else if (st === 'lost' && activeGameTab === 2) msg = `ทายธงได้ ${sc}/3 ประเทศ ในเกม ${GAMES[activeGameTab].name} ใครทำได้ครบมาท้าดวลกัน!`;
     else if (st === 'lost' && activeGameTab === 4) msg = `Wordle (${todayStr}) X/6 ใครทายออกช่วยด้วย!${gridStr ? `\n${gridStr}` : ''}`;
     else if (st === 'lost' && activeGameTab === 8) msg = `ต่อวงจรระเบิดใน ${GAMES[activeGameTab].name}! ใครแม่นแถบสีมาลองดู`;
+    else if (st === 'lost' && activeGameTab === 9) msg = `เหวี่ยงดาวเทียมพลาดเป้าใน ${GAMES[activeGameTab].name} วันนี้! ใครแม่นแรงโน้มถ่วงมาลองหน่อย${gridStr ? `\n${gridStr}` : ''}`;
+    else if (st === 'lost' && activeGameTab === 10) msg = `ปรุงสีไม่ตรงโจทย์ใน ${GAMES[activeGameTab].name} (${todayStr})! ใครตาเทพมาลองผสมดู${gridStr ? `\n${gridStr}` : ''}`;
     else if (activeGameTab === 2) msg = `ทายธงถูก ${sc}/3 ประเทศ ใช้เวลา ${fmtTime(t)} ใน ${GAMES[activeGameTab].name} มาท้าดวลกัน!`;
     else if (activeGameTab === 4) msg = `Wordle (${todayStr}) ${sc}/6 (${fmtTime(t)}) ใครเร็วกว่านี้มาลอง!${gridStr ? `\n${gridStr}` : ''}`;
     else if (activeGameTab === 5) msg = `ทำคะแนน ${GAMES[activeGameTab].name} ไปได้ ${sc} แต้ม (${fmtTime(t)}) มาทำลายสถิติกัน!`;
     else if (activeGameTab === 6) msg = `ทำคะแนน ${GAMES[activeGameTab].name} ได้ ${sc} pt (เลขสูงสุด ${mTile || 0}) มาลองสู้กัน!`;
     else if (activeGameTab === 8) msg = `ต่อวงจร ${GAMES[activeGameTab].name} สำเร็จใน ${Math.max(1, 4 - Math.floor(sc / 100))} ครั้ง (${fmtTime(t)})!`;
+    else if (activeGameTab === 9) msg = `เหวี่ยงดาวเทียมเข้าสถานีใน ${sc}/6 นัด (${fmtTime(t)}) มาลองประลองวิถีโคจรกัน!${gridStr ? `\n${gridStr}` : ''}`;
+    else if (activeGameTab === 10) msg = `ปรุงสีตรงโจทย์ใน ${sc}/6 รอบ (${fmtTime(t)}) ใครผสมได้เป๊ะกว่านี้มาลอง!${gridStr ? `\n${gridStr}` : ''}`;
     else msg = `เคลียร์เกม ${GAMES[activeGameTab].name} ได้ในเวลา ${fmtTime(t)}! ใครทำได้เร็วกว่านี้มาท้าดวลกัน`;
 
     const roomId = targetKey || shareChatRoom || 'global-lobby';
@@ -304,7 +313,9 @@ export default function DailyGamesPage({
       5: ['bma_snake_s_', 'bma_snake_f_', 'bma_snake_d_', 'bma_snake_nd_', 'bma_snake_go_', 'bma_snake_sc_', 'bma_snake_step_', 'bma_snake_gf_'],
       6: ['bma_2048_b_', 'bma_2048_s_', 'bma_2048_m_', 'bma_2048_max_', 'bma_2048_f_', 'bma_2048_r_'],
       7: ['bma_24_n_'],
-      8: ['bma_res_t_', 'bma_res_tol_', 'bma_res_c_', 'bma_res_exp_', 'bma_res_l_']
+      8: ['bma_res_t_', 'bma_res_tol_', 'bma_res_c_', 'bma_res_exp_', 'bma_res_l_'],
+      9: ['bma_sling_'],
+      10: ['bma_mix_']
     };
     (prefixMap[gIdx] || []).forEach((p) => localStorage.removeItem(p + todayStr));
     setGameAppSt((prev) => {
@@ -354,14 +365,16 @@ export default function DailyGamesPage({
     if (activeGameTab === 4) return `${s.score || 0} ครั้ง`;
     if (activeGameTab === 5) return `${s.score || 0} แต้ม`;
     if (activeGameTab === 6) return `${s.score || 0} pt`;
+    if (activeGameTab === 9) return `${s.score || 0} นัด`;
+    if (activeGameTab === 10) return `${s.score || 0} รอบ`;
     return fmtTime(s.timeMs);
   };
 
   const formatSub = (s) => {
-    if (activeGameTab === 2 || activeGameTab === 4) return fmtTime(s.timeMs);
     if (activeGameTab === 5) return `เวลา ${fmtTime(s.timeMs)}`;
     if (activeGameTab === 6) return `สูงสุด ${s.maxTile || 0}`;
     if (activeGameTab === 8) return s.score > 0 ? `ตอบ ${Math.max(1, 4 - Math.floor(s.score / 100))} ครั้ง` : 'วงจรระเบิด';
+    if ([2, 4, 9, 10].includes(activeGameTab)) return fmtTime(s.timeMs);
     return lbTab === 'monthly' ? s.date : '';
   };
 
@@ -378,6 +391,8 @@ export default function DailyGamesPage({
     if (activeGameTab === 5 && (above.score || 0) > (me.score || 0)) return `เก็บเพิ่มอีก ${(above.score || 0) - (me.score || 0)} แต้ม เพื่อขึ้นอันดับ ${targetRank}`;
     if (activeGameTab === 6 && (above.score || 0) > (me.score || 0)) return `ทำเพิ่มอีก ${(above.score || 0) - (me.score || 0)} pt เพื่อขึ้นอันดับ ${targetRank}`;
     if (activeGameTab === 8 && (above.score || 0) > (me.score || 0)) return `ตอบพลาดน้อยลงอีก 1 ครั้ง เพื่อขึ้นอันดับ ${targetRank}`;
+    if (activeGameTab === 9 && (me.score || 0) > (above.score || 0)) return `ยิงน้อยลงอีก ${(me.score || 0) - (above.score || 0)} นัด เพื่อขึ้นอันดับ ${targetRank}`;
+    if (activeGameTab === 10 && (me.score || 0) > (above.score || 0)) return `ผสมน้อยลงอีก ${(me.score || 0) - (above.score || 0)} รอบ เพื่อขึ้นอันดับ ${targetRank}`;
     const diffSec = Math.max(1, Math.round((me.timeMs || 0) - (above.timeMs || 0)));
     return `เร็วกว่านี้อีก ${fmtTime(diffSec)} จะขึ้นอันดับ ${targetRank}`;
   };
@@ -594,6 +609,8 @@ export default function DailyGamesPage({
                       {activeGameTab === 6 && <Game2048 dateSeed={todayStr} onEnd={handleGameWinLose} />}
                       {activeGameTab === 7 && <Game24 dateSeed={todayStr} onEnd={handleGameWinLose} />}
                       {activeGameTab === 8 && <ResistorGame dateSeed={todayStr} onEnd={handleGameWinLose} />}
+                      {activeGameTab === 9 && <SlingshotGame dateSeed={todayStr} onEnd={handleGameWinLose} />}
+                      {activeGameTab === 10 && <PigmentMixGame dateSeed={todayStr} onEnd={handleGameWinLose} />}
                     </div>
 
                     {isEndedView && (
@@ -651,12 +668,14 @@ export default function DailyGamesPage({
                     : activeGameTab === 5 ? `${finalScore} แต้ม`
                     : activeGameTab === 6 ? `${finalScore} pt`
                     : activeGameTab === 8 ? `${Math.max(1, 4 - Math.floor(finalScore / 100))} ครั้ง`
+                    : activeGameTab === 9 ? `${finalScore} นัด`
+                    : activeGameTab === 10 ? `${finalScore} รอบ`
                     : fmtTime(finalTime);
 
                 const subStatLabel = isBomb || (isLost && activeGameTab !== 2)
                   ? 'หมดโควตารอบวันนี้'
                   : activeGameTab === 6 ? `เลขสูงสุด: ${finalMaxTile || 0} • เวลา ${fmtTime(finalTime)}`
-                  : [2, 4, 5, 8].includes(activeGameTab) ? `เวลาที่ใช้: ${fmtTime(finalTime)}`
+                  : [2, 4, 5, 8, 9, 10].includes(activeGameTab) ? `เวลาที่ใช้: ${fmtTime(finalTime)}`
                   : 'เคลียร์กระดานสำเร็จ';
 
                 const rankBadgeStyle = myRank === 1
@@ -709,27 +728,40 @@ export default function DailyGamesPage({
                             <div className="text-[11px] text-slate-300">{subStatLabel}</div>
                           </div>
 
-                          {activeGameTab === 4 && (currGameSt.shareGrid || myScore?.shareGrid) && (
-                            <div className="p-3 rounded-xl bg-[#050811] border border-[#1E3A5F] text-center space-y-2">
-                              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">ตารางผลทาย (แชร์ได้แบบไม่สปอยล์)</div>
-                              <div className="text-base leading-snug tracking-widest whitespace-pre-line select-all">{currGameSt.shareGrid || myScore?.shareGrid}</div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const txt = `The Blue Moon Wordle (${todayStr}) ${isLost ? 'X' : finalScore}/6\n${currGameSt.shareGrid || myScore?.shareGrid}`;
-                                  navigator.clipboard.writeText(txt);
-                                  alert('คัดลอกตารางสี Wordle เรียบร้อยแล้ว!');
-                                }}
-                                className="btn-d py-1 px-3 text-[10px] text-sky-300 hover:text-white"
-                              >
-                                <i className="fas fa-copy mr-1"></i> คัดลอกตารางสี
-                              </button>
-                            </div>
-                          )}
+                          {[4, 9, 10].includes(activeGameTab) && (currGameSt.shareGrid || myScore?.shareGrid) && (() => {
+                            const gridVal = currGameSt.shareGrid || myScore?.shareGrid;
+                            const gameTitle = activeGameTab === 9 ? 'Slingshot' : activeGameTab === 10 ? 'Pigment Mix' : 'Wordle';
+                            const boxLabel = activeGameTab === 9
+                              ? 'บันทึกวิถีการยิง (แชร์ได้แบบไม่สปอยล์)'
+                              : activeGameTab === 10
+                                ? 'ตารางความแม่นยำสี (แชร์ได้แบบไม่สปอยล์)'
+                                : 'ตารางผลทาย (แชร์ได้แบบไม่สปอยล์)';
+                            const scoreSummary = isLost ? `X/6` : `${finalScore}/6`;
 
-                          {currGameSt.answer && [4, 7, 8].includes(activeGameTab) && (
+                            return (
+                              <div className="p-3 rounded-xl bg-[#050811] border border-[#1E3A5F] text-center space-y-2">
+                                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{boxLabel}</div>
+                                <div className="text-base leading-snug tracking-widest whitespace-pre-line select-all">{gridVal}</div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const txt = `The Blue Moon ${gameTitle} (${todayStr}) ${scoreSummary}\n${gridVal}`;
+                                    navigator.clipboard.writeText(txt);
+                                    alert(`คัดลอกบันทึกผล ${gameTitle} เรียบร้อยแล้ว!`);
+                                  }}
+                                  className="btn-d py-1 px-3 text-[10px] text-sky-300 hover:text-white"
+                                >
+                                  <i className="fas fa-copy mr-1"></i> คัดลอกบันทึกผล
+                                </button>
+                              </div>
+                            );
+                          })()}
+
+                          {currGameSt.answer && [4, 7, 8, 9, 10].includes(activeGameTab) && (
                             <div className="p-2.5 rounded-xl bg-[#070C18] border border-sky-500/40 flex items-center justify-between gap-2 px-3.5">
-                              <span className="text-slate-400 shrink-0">{activeGameTab === 4 ? 'คำศัพท์ประจำวันนี้' : activeGameTab === 7 ? 'สมการคำตอบ' : 'แถบสีที่ถูกต้อง'}</span>
+                              <span className="text-slate-400 shrink-0">
+                                {activeGameTab === 4 ? 'คำศัพท์ประจำวันนี้' : activeGameTab === 7 ? 'สมการคำตอบ' : activeGameTab === 8 ? 'แถบสีที่ถูกต้อง' : activeGameTab === 9 ? 'มุมและแรงที่เข้าเป้า' : 'สูตรสีต้นฉบับ'}
+                              </span>
                               <span className="font-mono font-bold text-xs sm:text-sm tracking-wider text-sky-300 text-right truncate">{currGameSt.answer}</span>
                             </div>
                           )}
