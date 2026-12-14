@@ -205,6 +205,24 @@ function SnowfallLayer({ flurry = false }) {
           60% { transform: rotate(-1deg); }
           80% { transform: rotate(1deg); }
         }
+        @keyframes tbmaOrnamentSway {
+          0%, 100% {
+            transform: translate(-50%, -50%) rotate(calc(-3.5deg * var(--orn-sway-mult, 1))) scale(var(--orn-scale, 1));
+          }
+          50% {
+            transform: translate(-50%, -50%) rotate(calc(3.5deg * var(--orn-sway-mult, 1))) scale(var(--orn-scale, 1));
+          }
+        }
+        @keyframes tbmaStarPulse {
+          0%, 100% {
+            opacity: 0.45;
+            filter: drop-shadow(0 0 6px rgba(254, 240, 138, 0.35));
+          }
+          50% {
+            opacity: 1;
+            filter: drop-shadow(0 0 18px rgba(254, 240, 138, 0.95));
+          }
+        }
       `}</style>
       {SNOWFLAKES.map((sf) => (
         <span
@@ -234,7 +252,8 @@ function XmasTreeCanvas({
   currentUser,
   isAssocTree,
   canReadWishes,
-  themeMode = 'frost'
+  themeMode = 'frost',
+  isShaking = false
 }) {
   const { openAppMenu } = useUI();
   const isWarm = themeMode === 'warm';
@@ -391,15 +410,22 @@ function XmasTreeCanvas({
           </g>
         ))}
 
-        <circle cx="180" cy="44" r="38" fill="url(#xmasStarGlow)" />
-        <polygon
-          points="180,17 186.8,34 204.5,35.4 190.8,46.8 195.2,64.2 180,54.6 164.8,64.2 169.2,46.8 155.5,35.4 173.2,34"
-          fill={isWarm ? '#FEF08A' : '#E0F2FE'}
-          stroke={isWarm ? '#F59E0B' : '#38BDF8'}
-          strokeWidth="1.6"
-          strokeLinejoin="round"
-        />
-        <circle cx="180" cy="43" r="4.5" fill="#FFFFFF" opacity="0.75" />
+        <g
+          style={{
+            transformOrigin: '180px 44px',
+            animation: `tbmaStarPulse ${isShaking ? '1.3s' : '3.4s'} ease-in-out infinite`
+          }}
+        >
+          <circle cx="180" cy="44" r="38" fill="url(#xmasStarGlow)" />
+          <polygon
+            points="180,17 186.8,34 204.5,35.4 190.8,46.8 195.2,64.2 180,54.6 164.8,64.2 169.2,46.8 155.5,35.4 173.2,34"
+            fill={isWarm ? '#FEF08A' : '#E0F2FE'}
+            stroke={isWarm ? '#F59E0B' : '#38BDF8'}
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          <circle cx="180" cy="43" r="4.5" fill="#FFFFFF" opacity="0.75" />
+        </g>
       </svg>
 
       {onSelectSlot &&
@@ -438,6 +464,9 @@ function XmasTreeCanvas({
         const isSel = selectedId === orn.id;
         const isShakingPick = highlightedOrnId === orn.id;
         const isMentioningMe = isAssocTree && canReadWishes && currentUser && doesOrnamentMentionUser(orn, currentUser);
+        const scaleVal = isSel || isShakingPick ? 1.25 : 1;
+        const swayDuration = `${3.2 + (idx % 5) * 0.45}s`;
+        const swayDelay = `-${(idx * 0.37) % 3}s`;
 
         const handleOrnCtx = (e) => {
           const senderLbl = orn.isAnonymous ? 'ผู้ส่งนิรนาม' : orn.senderName;
@@ -469,8 +498,15 @@ function XmasTreeCanvas({
             onClick={() => onSelectOrnament(orn)}
             onContextMenu={handleOrnCtx}
             {...longPressProps(handleOrnCtx)}
-            style={{ left: `${slot.x}%`, top: `${slot.y}%` }}
-            className={`absolute -translate-x-1/2 -translate-y-1/2 transition-transform duration-200 hover:scale-125 hover:z-30 cursor-pointer rounded-full p-0.5 ${isSel ? 'scale-125 z-30 ring-2 ring-amber-300 bg-amber-400/20' : 'z-20'} ${isMentioningMe ? 'ring-2 ring-amber-400 shadow-[0_0_16px_rgba(251,191,36,0.9)]' : ''} ${isShakingPick ? 'scale-125 z-30 ring-2 ring-sky-300 shadow-[0_0_18px_rgba(125,211,252,0.95)]' : ''}`}
+            style={{
+              left: `${slot.x}%`,
+              top: `${slot.y}%`,
+              transformOrigin: '50% 8%',
+              '--orn-scale': scaleVal,
+              '--orn-sway-mult': isShaking ? 1.8 : 1,
+              animation: `tbmaOrnamentSway ${isShaking ? '1.1s' : swayDuration} ease-in-out ${swayDelay} infinite`
+            }}
+            className={`absolute transition-shadow duration-200 hover:z-30 cursor-pointer rounded-full p-0.5 ${isSel ? 'z-30 ring-2 ring-amber-300 bg-amber-400/20' : 'z-20'} ${isMentioningMe ? 'ring-2 ring-amber-400 shadow-[0_0_16px_rgba(251,191,36,0.9)]' : ''} ${isShakingPick ? 'z-30 ring-2 ring-sky-300 shadow-[0_0_18px_rgba(125,211,252,0.95)]' : ''}`}
             title={canReadWishes ? `คำอวยพรจาก ${orn.isAnonymous ? 'ผู้ส่งนิรนาม' : orn.senderName}` : 'ปิดผนึกถึง 25 ธ.ค. 00:00 น.'}
           >
             <XmasOrnamentSVG shape={orn.shape} colorId={orn.color} size={32} />
@@ -1678,6 +1714,7 @@ export default function ChristmasTreePage({
                         isAssocTree={activeTab === 'assoc'}
                         canReadWishes={canReadCurrentTree}
                         themeMode={treeTheme}
+                        isShaking={isShaking}
                       />
                     </div>
 
