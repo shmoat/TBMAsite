@@ -15,7 +15,7 @@ const checkIsLateNight = () => {
 };
 
 export function RadioProvider({ children }) {
-  const { currentUser } = useAuth();
+  const { currentUser, users, updateActivity } = useAuth();
 
   const [lateNight, setLateNight] = useState(checkIsLateNight);
   const [djState, setDjState] = useState({
@@ -46,6 +46,7 @@ export function RadioProvider({ children }) {
   const loadedIdA = useRef(null);
   const loadedIdB = useRef(null);
   const isSeekingRef = useRef(false);
+  const jammerReleaseLockRef = useRef(false);
   const isFadingRef = useRef(false);
   const lastSeekRef = useRef({ A: 0, B: 0 });
   const onDeckErrorRef = useRef(null);
@@ -83,6 +84,54 @@ export function RadioProvider({ children }) {
     return isDuckingRef.current ? Math.round(base * 0.2) : base;
   };
 
+  // คืนสิทธิ์ DJ (jammerId) อัตโนมัติเมื่อผู้ถือสิทธิ์ AFK หรือ Offline เกิน 12 ชั่วโมง
+  useEffect(() => {
+    const jammerId = djState?.jammerId;
+    if (!jammerId || !currentUser) return;
+
+    const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
+
+    const releaseExpiredJammer = async () => {
+      if (jammerReleaseLockRef.current) return;
+      const activeJammerId = djStateRef.current?.jammerId;
+      if (!activeJammerId) return;
+
+      const jammerUser = users.find((u) => u.id === activeJammerId);
+      const now = Date.now();
+      const lastActiveMs = typeof jammerUser?.lastActive === 'number' ? jammerUser.lastActive : 0;
+      const isInactiveOver12h = !lastActiveMs || (now - lastActiveMs >= TWELVE_HOURS_MS);
+
+      if (!isInactiveOver12h) return;
+
+      jammerReleaseLockRef.current = true;
+      const djRef = db.collection('bma_system').doc('discjam');
+      try {
+        await db.runTransaction(async (tx) => {
+          const doc = await tx.get(djRef);
+          if (!doc.exists) return;
+          const data = doc.data();
+          if (data.jammerId !== activeJammerId) return;
+
+          tx.update(djRef, {
+            jammerId: null,
+            jammerReleasedAt: Date.now(),
+            jammerReleasedReason: 'afk_or_offline_12h'
+          });
+        });
+      } catch (err) {
+        console.warn('Auto release jammer skipped:', err);
+      } finally {
+        setTimeout(() => {
+          jammerReleaseLockRef.current = false;
+        }, 5000);
+      }
+    };
+
+    releaseExpiredJammer();
+    const timer = setInterval(releaseExpiredJammer, 30000);
+    return () => clearInterval(timer);
+  }, [djState?.jammerId, currentUser, users]);
+
   useEffect(() => {
     const iv = setInterval(() => setLateNight(checkIsLateNight()), 60000);
     return () => clearInterval(iv);
@@ -104,17 +153,19 @@ export function RadioProvider({ children }) {
   }, []);
 
   const updateDjState = useCallback((updates) => {
+    updateActivity?.();
     db.collection('bma_system').doc('discjam').update(updates).catch(() => {});
-  }, []);
+  }, [updateActivity]);
 
   const handleAddTrack = useCallback((songObj) => {
+    updateActivity?.();
     const st = djStateRef.current;
     if (!st.deckA?.id && !st.deckB?.id) {
       updateDjState({ deckA: songObj, playA: { isPlaying: true, startedAt: Date.now(), pausedPos: 0 }, crossfade: 0 });
     } else {
       updateDjState({ queue: FieldValue.arrayUnion(songObj) });
     }
-  }, [updateDjState]);
+  }, [updateDjState, updateActivity]);
 
   const handleSeek = useCallback((deck, value) => {
     if (!canManageAudio) return;

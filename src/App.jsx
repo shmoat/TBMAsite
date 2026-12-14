@@ -501,6 +501,46 @@ export default function App() {
       .onSnapshot((s) => setMyXmasTrees(s.docs.map((d) => d.data())), () => {});
   }, [currentUser]);
 
+  // ลบข้อความเก่าในห้องแชตกับ DJ (global-discjam) ที่อายุเกิน 24 ชั่วโมงออกจาก Firestore
+  useEffect(() => {
+    if (!currentUser) return;
+
+    const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
+
+    const cleanupExpiredDjChat = async () => {
+      const cutoffMs = Date.now() - TWENTY_FOUR_HOURS_MS;
+      try {
+        const snap = await db
+          .collection('bma_messages')
+          .where('roomKey', '==', 'global-discjam')
+          .get();
+
+        const batch = db.batch();
+        let count = 0;
+
+        snap.docs.forEach((doc) => {
+          const data = doc.data();
+          const msgMs = getMs(data);
+          const isOwner = data.senderId === currentUser.id;
+          if (msgMs > 0 && msgMs <= cutoffMs && isOwner) {
+            batch.delete(doc.ref);
+            count += 1;
+          }
+        });
+
+        if (count > 0) {
+          await batch.commit();
+        }
+      } catch (err) {
+        console.warn('Cleanup expired global-discjam messages skipped:', err);
+      }
+    };
+
+    cleanupExpiredDjChat();
+    const iv = setInterval(cleanupExpiredDjChat, 15 * 60 * 1000);
+    return () => clearInterval(iv);
+  }, [currentUser]);
+
   // Guest Visit Counter (1 ครั้งต่อ Session)
   useEffect(() => {
     if (!autoLoginAttempted || currentUser) return;

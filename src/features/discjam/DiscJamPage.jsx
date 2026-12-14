@@ -28,7 +28,7 @@ function MiniEq({ active, colorCls = 'bg-sky-400' }) {
 }
 
 export default function DiscJamPage({ chatMessages = [] }) {
-  const { currentUser, getAuthor } = useAuth();
+  const { currentUser, getAuthor, updateActivity } = useAuth();
   const { openAppMenu } = useUI();
   const {
     djState,
@@ -57,7 +57,20 @@ export default function DiscJamPage({ chatMessages = [] }) {
   const [djEmojiOpen, setDjEmojiOpen] = useState(false);
   const djChatRef = useRef(null);
 
-  const djChatMsgs = chatMessages.filter((m) => m.roomKey === 'global-discjam');
+  const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
+  const [nowTick, setNowTick] = useState(() => Date.now());
+
+  useEffect(() => {
+    const iv = setInterval(() => setNowTick(Date.now()), 60000);
+    return () => clearInterval(iv);
+  }, []);
+
+  const djChatMsgs = chatMessages.filter((m) => {
+    if (m.roomKey !== 'global-discjam') return false;
+    const msgMs = getMs(m);
+    if (!msgMs) return true;
+    return nowTick - msgMs < TWENTY_FOUR_HOURS_MS;
+  });
 
   useEffect(() => {
     if (djChatRef.current) {
@@ -98,6 +111,7 @@ export default function DiscJamPage({ chatMessages = [] }) {
     if (e?.preventDefault) e.preventDefault();
     const text = extraAtt ? '' : djChatIn.trim();
     if (!currentUser || (!text && !extraAtt)) return;
+    updateActivity?.();
     if (!extraAtt) setDjChatIn('');
     const now = Date.now();
     const id = 'msg-' + now + '-' + Math.random().toString(36).slice(2, 5);

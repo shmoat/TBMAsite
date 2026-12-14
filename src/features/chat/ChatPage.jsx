@@ -37,7 +37,7 @@ export default function ChatPage({
   onOpenMemberMenu,
   voiceStageSlot = null
 }) {
-  const { activeMembers, currentUser, isModOrAdmin, getAuthor } = useAuth();
+  const { activeMembers, currentUser, isModOrAdmin, getAuthor, updateActivity } = useAuth();
   const { openZoom, openAppMenu, openMemberProfile } = useUI();
 
   const [leftOpen, setLeftOpen] = useState(() => window.innerWidth >= 1024);
@@ -94,7 +94,9 @@ export default function ChatPage({
   const activeGrp = activeRoom.type === 'group' ? groups.find((g) => g.id === activeRoom.id) : null;
   const activeDmUser = activeRoom.type === 'dm' ? getAuthor(activeRoom.id) : null;
   const myGroups = currentUser ? groups.filter((g) => (g.members || []).includes(currentUser.id)) : [];
-  const roomMsgs = chatMessages.filter((m) => m.roomKey === roomKey);
+  const roomMsgs = chatMessages.filter(
+    (m) => m.roomKey === roomKey && m.roomKey !== 'global-discjam'
+  );
   const roomTypers = typingStatuses.filter((t) => t.roomKey === roomKey && t.userId !== currentUser?.id);
   const pinnedMsg = roomMsgs.find((m) => m.isPinned) || null;
 
@@ -217,7 +219,8 @@ export default function ChatPage({
 
   const handleSendChat = async (e) => {
     if (e?.preventDefault) e.preventDefault();
-    if (!currentUser) return;
+    if (!chatIn.trim() || !currentUser || isSending) return;
+    updateActivity?.();
     if (editMsg) {
       const t = chatIn.trim();
       const id = editMsg.id;

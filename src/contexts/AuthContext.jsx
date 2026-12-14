@@ -113,6 +113,7 @@ export function AuthProvider({ children }) {
       isModOrAdmin: Boolean(currentUser && (currentUser.role === 'admin' || currentUser.role === 'mod')),
       signIn,
       signOut,
+      updateActivity,
       getAuthor
     }}>
       {children}
