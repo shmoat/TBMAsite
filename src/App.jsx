@@ -1787,7 +1787,7 @@ export default function App() {
           </div>
         )}
       </Suspense>
-    <PageErrorBoundary>
+    </PageErrorBoundary>
 
       {/* FLOATING DISC JAM RADIO */}
       <FloatingRadio onOpenDiscJam={() => changeViewWithTransition('discjam')} />
