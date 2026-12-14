@@ -1,17 +1,25 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useUI } from '../../contexts/UIContext';
 import { PRESET_TAGS, getTags } from '../../lib/utils';
 import { Avatar, RoleBadge, TagBadges } from '../../components/BasicUI';
 import { longPressProps } from '../../components/ContextMenu';
 
-export default function MembersPage({ onOpenMemberMenu }) {
+export default function MembersPage({ onOpenMemberMenu, onStartDirectChat }) {
   const { users, activeMembers, currentUser } = useAuth();
   const { openMemberProfile } = useUI();
   const [dirTag, setDirTag] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('ALL'); // 'ALL' | 'VICE' | 'MAIN_M' | 'FOLLOWER_F'
   const [sortBy, setSortBy] = useState('DEFAULT'); // 'DEFAULT' | 'NAME_ASC' | 'ID_ASC' | 'STREAK_DESC'
+  const [openMenuMemberId, setOpenMenuMemberId] = useState(null);
+
+  useEffect(() => {
+    if (!openMenuMemberId) return;
+    const closeOnOutsideClick = () => setOpenMenuMemberId(null);
+    window.addEventListener('click', closeOnOutsideClick);
+    return () => window.removeEventListener('click', closeOnOutsideClick);
+  }, [openMenuMemberId]);
 
   const allTags = useMemo(
     () => Array.from(new Set([...PRESET_TAGS, ...users.flatMap((u) => getTags(u))])),
@@ -73,6 +81,26 @@ export default function MembersPage({ onOpenMemberMenu }) {
     setDirTag('ALL');
     setRoleFilter('ALL');
     setSortBy('DEFAULT');
+  };
+
+  const handleChatMember = (member) => {
+    setOpenMenuMemberId(null);
+    if (onStartDirectChat) {
+      onStartDirectChat(member);
+    } else {
+      openMemberProfile(member);
+    }
+  };
+
+  const handleToggleOptionMenu = (e, memberId) => {
+    e.stopPropagation();
+    setOpenMenuMemberId((prev) => (prev === memberId ? null : memberId));
+  };
+
+  const isDmMuted = (memberId) => {
+    const exp = currentUser?.mutedTargets?.['dm:' + memberId] ?? null;
+    if (exp === -1) return true;
+    return typeof exp === 'number' && exp > Date.now();
   };
 
   return (
@@ -206,6 +234,8 @@ export default function MembersPage({ onOpenMemberMenu }) {
             const inviterUser = inviterRef
               ? users.find((u) => u.id === inviterRef || u.username === inviterRef)
               : null;
+            const isMenuOpen = openMenuMemberId === m.id;
+            const muted = isDmMuted(m.id);
 
             return (
               <div
@@ -213,7 +243,7 @@ export default function MembersPage({ onOpenMemberMenu }) {
                 onClick={() => openMemberProfile(m)}
                 onContextMenu={(e) => onOpenMemberMenu?.(e, m)}
                 {...longPressProps((ev) => onOpenMemberMenu?.(ev, m))}
-                className={`card overflow-hidden transition-all cursor-pointer flex flex-col justify-between ${
+                className={`card overflow-visible transition-all cursor-pointer flex flex-col justify-between ${
                   currentUser
                     ? 'hover:border-sky-400/60 hover:shadow-[0_0_20px_rgba(56,189,248,0.12)]'
                     : 'hover:border-sky-500/40'
@@ -221,7 +251,7 @@ export default function MembersPage({ onOpenMemberMenu }) {
               >
                 <div>
                   {/* Card Top Bar */}
-                  <div className="bg-[#0F2547] px-4 py-2.5 border-b border-[#1E3A5F] flex justify-between items-center gap-2">
+                  <div className="bg-[#0F2547] px-4 py-2.5 border-b border-[#1E3A5F] rounded-t-2xl flex justify-between items-center gap-2">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span
                         className={`font-mono text-xs font-bold shrink-0 ${
@@ -288,23 +318,89 @@ export default function MembersPage({ onOpenMemberMenu }) {
                 {currentUser && m.id !== currentUser.id && (
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className="px-4 py-2 bg-[#070C18]/90 border-t border-[#1E3A5F]/80 flex items-center justify-between gap-2"
+                    className="relative px-4 py-2 bg-[#070C18]/90 border-t border-[#1E3A5F]/80 rounded-b-2xl flex items-center justify-between gap-2"
                   >
                     <button
                       type="button"
-                      onClick={() => (onStartDirectChat ? onStartDirectChat(m) : openMemberProfile(m))}
+                      onClick={() => handleChatMember(m)}
                       className="btn-d py-1 px-2.5 text-[11px] text-sky-300 hover:text-white flex items-center gap-1.5"
                     >
                       <i className="fas fa-comment-dots text-[10px]"></i> ทักแชต
                     </button>
-                    <button
-                      type="button"
-                      onClick={(e) => onOpenMemberMenu?.(e, m)}
-                      className="btn-d py-1 px-2.5 text-[11px] text-slate-300 hover:text-white flex items-center gap-1"
-                      title="ตัวเลือกเพิ่มเติม"
-                    >
-                      <i className="fas fa-ellipsis-h text-[10px]"></i> ตัวเลือก
-                    </button>
+
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={(e) => handleToggleOptionMenu(e, m.id)}
+                        aria-expanded={isMenuOpen}
+                        className={`btn-d py-1 px-2.5 text-[11px] flex items-center gap-1 transition-colors ${
+                          isMenuOpen
+                            ? 'bg-sky-500/20 border-sky-400 text-white'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                        title={isMenuOpen ? 'ปิดเมนูตัวเลือก' : 'เปิดเมนูตัวเลือก'}
+                      >
+                        <i className="fas fa-ellipsis-h text-[10px]"></i> ตัวเลือก
+                      </button>
+
+                      {isMenuOpen && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute bottom-full right-0 mb-2 w-52 bg-[#070C18] border border-[#1E3A5F] rounded-xl p-1.5 z-30 shadow-2xl text-[11px] space-y-0.5 ring-1 ring-sky-500/25"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuMemberId(null);
+                              openMemberProfile(m);
+                            }}
+                            className="w-full px-2.5 py-2 rounded-lg text-left text-sky-300 hover:bg-[#0F2547] hover:text-white flex items-center gap-2 font-semibold"
+                          >
+                            <i className="fas fa-user w-3.5 text-center"></i>
+                            <span>ดูโปรไฟล์สมาชิก</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleChatMember(m)}
+                            className="w-full px-2.5 py-2 rounded-lg text-left text-slate-200 hover:bg-[#0F2547] hover:text-white flex items-center gap-2"
+                          >
+                            <i className="fas fa-comment-dots w-3.5 text-center"></i>
+                            <span>ส่งข้อความส่วนตัว (DM)</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              setOpenMenuMemberId(null);
+                              navigator.clipboard?.writeText?.(m.id);
+                              onOpenMemberMenu?.(e, m);
+                            }}
+                            className="w-full px-2.5 py-2 rounded-lg text-left text-slate-200 hover:bg-[#0F2547] hover:text-white flex items-center justify-between gap-2"
+                          >
+                            <span className="flex items-center gap-2">
+                              <i className="fas fa-id-badge w-3.5 text-center"></i>
+                              <span>คัดลอก Member ID</span>
+                            </span>
+                            <span className="font-mono text-[10px] text-slate-400">{m.id}</span>
+                          </button>
+
+                          <div className="border-t border-[#1E3A5F]/70 my-1" />
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              setOpenMenuMemberId(null);
+                              onOpenMemberMenu?.(e, m);
+                            }}
+                            className="w-full px-2.5 py-2 rounded-lg text-left text-slate-200 hover:bg-[#0F2547] hover:text-white flex items-center gap-2"
+                          >
+                            <i className={`fas ${muted ? 'fa-bell' : 'fa-bell-slash'} w-3.5 text-center`}></i>
+                            <span>{muted ? 'ตั้งค่า / เปิดแจ้งเตือน DM' : 'ปิดการแจ้งเตือน DM...'}</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>

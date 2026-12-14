@@ -1464,7 +1464,13 @@ export default function App() {
         )}
 
         {currentView === 'members' && (
-          <MembersPage onOpenMemberMenu={openMemberMenu} />
+          <MembersPage
+            onOpenMemberMenu={openMemberMenu}
+            onStartDirectChat={(member) => {
+              setActiveRoom({ type: 'dm', id: member.id });
+              changeViewWithTransition('chat');
+            }}
+          />
         )}
 
         {currentView === 'discjam' && (
