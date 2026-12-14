@@ -20,25 +20,82 @@ import {
   doesOrnamentMentionUser
 } from './features/events/eventHelpers';
 
-// Lazy-loaded Feature Pages (Code Splitting)
-const HomePage = lazy(() => import('./features/home/HomePage'));
-const LoginPage = lazy(() => import('./features/auth/LoginPage'));
-const MembersPage = lazy(() => import('./features/members/MembersPage'));
-const OwnerPage = lazy(() => import('./features/owner/OwnerPage'));
-const BoardPage = lazy(() => import('./features/board/BoardPage'));
-const SinglePostPage = lazy(() => import('./features/board/SinglePostPage'));
-const CreatePostModal = lazy(() => import('./features/board/CreatePostModal'));
-const DiscJamPage = lazy(() => import('./features/discjam/DiscJamPage'));
-const ChatPage = lazy(() => import('./features/chat/ChatPage'));
-const DailyGamesPage = lazy(() => import('./features/daily-games/DailyGamesPage'));
-const ToolsPage = lazy(() => import('./features/tools/ToolsPage'));
-const AssociationCalendar = lazy(() => import('./features/calendar/AssociationCalendar'));
-const ChristmasTreePage = lazy(() => import('./features/events/ChristmasTreePage'));
-const MyChristmasTreeArchiveModal = lazy(() =>
+// ตัวช่วยโหลดหน้าแบบ Retry อัตโนมัติ 1 ครั้งเมื่อเจอ Chunk 404 หลัง Deploy
+function lazyWithRetry(componentImport) {
+  return lazy(async () => {
+    const hasRetried = JSON.parse(window.sessionStorage.getItem('tbma_chunk_retried') || 'false');
+    try {
+      const mod = await componentImport();
+      window.sessionStorage.setItem('tbma_chunk_retried', 'false');
+      return mod;
+    } catch (err) {
+      if (!hasRetried) {
+        window.sessionStorage.setItem('tbma_chunk_retried', 'true');
+        window.location.reload();
+        return new Promise(() => {});
+      }
+      throw err;
+    }
+  });
+}
+
+class PageErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex-1 flex flex-col items-center justify-center p-6 text-center bg-[#050811] text-white space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-400/50 text-amber-300 flex items-center justify-center text-2xl">
+            <i className="fas fa-sync-alt"></i>
+          </div>
+          <div className="space-y-1">
+            <h3 className="text-base font-bold">ตรวจพบการอัปเดตเวอร์ชันใหม่ของเว็บไซต์</h3>
+            <p className="text-xs text-slate-400">กรุณากดโหลดหน้าใหม่เพื่อใช้งานเวอร์ชันล่าสุดครับ</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              window.sessionStorage.removeItem('tbma_chunk_retried');
+              window.location.reload();
+            }}
+            className="btn-w px-5 py-2.5 text-xs font-bold"
+          >
+            โหลดหน้าเว็บใหม่
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+// Lazy-loaded Feature Pages (Code Splitting + Retry on Stale Chunk)
+const HomePage = lazyWithRetry(() => import('./features/home/HomePage'));
+const LoginPage = lazyWithRetry(() => import('./features/auth/LoginPage'));
+const MembersPage = lazyWithRetry(() => import('./features/members/MembersPage'));
+const OwnerPage = lazyWithRetry(() => import('./features/owner/OwnerPage'));
+const BoardPage = lazyWithRetry(() => import('./features/board/BoardPage'));
+const SinglePostPage = lazyWithRetry(() => import('./features/board/SinglePostPage'));
+const CreatePostModal = lazyWithRetry(() => import('./features/board/CreatePostModal'));
+const DiscJamPage = lazyWithRetry(() => import('./features/discjam/DiscJamPage'));
+const ChatPage = lazyWithRetry(() => import('./features/chat/ChatPage'));
+const DailyGamesPage = lazyWithRetry(() => import('./features/daily-games/DailyGamesPage'));
+const ToolsPage = lazyWithRetry(() => import('./features/tools/ToolsPage'));
+const AssociationCalendar = lazyWithRetry(() => import('./features/calendar/AssociationCalendar'));
+const ChristmasTreePage = lazyWithRetry(() => import('./features/events/ChristmasTreePage'));
+const MyChristmasTreeArchiveModal = lazyWithRetry(() =>
   import('./features/events/ChristmasTreePage').then((m) => ({ default: m.MyChristmasTreeArchiveModal }))
 );
-const LoyKrathongPage = lazy(() => import('./features/events/LoyKrathongPage'));
-const LunarSanctuaryModal = lazy(() => import('./features/secretGame/LunarSanctuaryModal'));
+const LoyKrathongPage = lazyWithRetry(() => import('./features/events/LoyKrathongPage'));
+const LunarSanctuaryModal = lazyWithRetry(() => import('./features/secretGame/LunarSanctuaryModal'));
 
 const PageLoader = () => (
   <div className="flex-1 flex flex-col items-center justify-center p-10 text-sky-400 gap-2.5">
@@ -1371,7 +1428,8 @@ export default function App() {
         </div>
       )}
 
-      {/* MAIN VIEWS (Code-Split via Suspense) */}
+    {/* MAIN VIEWS (Code-Split via Suspense) */}
+    <PageErrorBoundary>
       <Suspense fallback={<PageLoader />}>
         {currentView === 'home' && (
           <HomePage
@@ -1729,6 +1787,7 @@ export default function App() {
           </div>
         )}
       </Suspense>
+    <PageErrorBoundary>
 
       {/* FLOATING DISC JAM RADIO */}
       <FloatingRadio onOpenDiscJam={() => changeViewWithTransition('discjam')} />
