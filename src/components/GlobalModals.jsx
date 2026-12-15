@@ -31,6 +31,7 @@ export default function GlobalModals({
   const [notifTab, setNotifTab] = useState('posts');
 
   // Profile Editor & Cropper States
+  const [profTab, setProfTab] = useState('general');
   const [eName, setEName] = useState('');
   const [eBio, setEBio] = useState('');
   const [eAv, setEAv] = useState('');
@@ -45,6 +46,7 @@ export default function GlobalModals({
   const [sLbl, setSLbl] = useState('');
   const [sUrl, setSUrl] = useState('');
   const [cropState, setCropState] = useState(null);
+  const dragStartRef = useRef(null);
   const avRef = useRef(null);
 
   // Feedback Modal States
@@ -59,6 +61,7 @@ export default function GlobalModals({
   // ซิงก์ค่าตั้งต้นเมื่อเปิดหน้าต่างตั้งค่าโปรไฟล์
   useEffect(() => {
     if (editProf && currentUser) {
+      setProfTab('general');
       setEName(currentUser.displayName || '');
       setEBio(currentUser.bio || '');
       setEAv(currentUser.avatarUrl || '');
@@ -67,6 +70,9 @@ export default function GlobalModals({
       setShowPass(false);
       setESocs(currentUser.socialLinks || []);
       setEBd(currentUser.birthDate || '');
+      setSPlat('Instagram');
+      setSLbl('');
+      setSUrl('');
       setProfErr('');
     }
   }, [editProf, currentUser]);
@@ -80,6 +86,7 @@ export default function GlobalModals({
   }, [guestFbOpen]);
 
   const recentChg = (u) => (u?.usernameChangeHistory || []).filter((ts) => Date.now() - ts < 1209600000);
+  const remainingUsernameChanges = currentUser ? Math.max(0, 2 - recentChg(currentUser).length) : 0;
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
@@ -90,18 +97,22 @@ export default function GlobalModals({
     const pass = ePass.trim();
 
     if (!eName.trim() || !uName) {
+      setProfTab(!eName.trim() ? 'general' : 'account');
       return setProfErr('กรุณากรอกชื่อที่แสดงและ Username ให้ครบ');
     }
     if (pass && pass.length < 4) {
+      setProfTab('account');
       return setProfErr('รหัสผ่านใหม่ต้องมีอย่างน้อย 4 ตัวอักษร');
     }
 
     let hist = recentChg(currentUser);
     if (uName !== currentUser.username) {
       if (users.some((u) => u.id !== currentUser.id && u.username?.toLowerCase() === uName.toLowerCase())) {
+        setProfTab('account');
         return setProfErr('Username ซ้ำกับสมาชิกอื่น');
       }
       if (hist.length >= 2) {
+        setProfTab('account');
         return setProfErr('เปลี่ยน Username ครบ 2 ครั้งใน 14 วันแล้ว');
       }
       hist = [...hist, Date.now()];
@@ -219,6 +230,31 @@ export default function GlobalModals({
     } finally {
       setFbSending(false);
     }
+  };
+
+  // Drag handler for Avatar Cropper
+  const startCropDrag = (clientX, clientY) => {
+    if (!cropState) return;
+    dragStartRef.current = {
+      clientX,
+      clientY,
+      startX: cropState.x,
+      startY: cropState.y
+    };
+  };
+
+  const moveCropDrag = (clientX, clientY) => {
+    if (!dragStartRef.current || !cropState) return;
+    const dx = clientX - dragStartRef.current.clientX;
+    const dy = clientY - dragStartRef.current.clientY;
+    const sensitivity = 0.45 / Math.max(0.6, cropState.zoom);
+    const nextX = Math.min(100, Math.max(0, Math.round(dragStartRef.current.startX + dx * sensitivity)));
+    const nextY = Math.min(100, Math.max(0, Math.round(dragStartRef.current.startY + dy * sensitivity)));
+    setCropState((prev) => (prev ? { ...prev, x: nextX, y: nextY } : null));
+  };
+
+  const endCropDrag = () => {
+    dragStartRef.current = null;
   };
 
   return (
@@ -405,114 +441,341 @@ export default function GlobalModals({
         </Modal>
       )}
 
-      {/* 3. Edit Profile Modal */}
+      {/* 3. Edit Profile Modal (Upgraded with Live Preview + Tabs) */}
       {editProf && currentUser && (
-        <Modal title="ตั้งค่าโปรไฟล์ & โซเชียล" onClose={() => setEditProf(false)} maxW="max-w-lg">
-          <form onSubmit={handleSaveProfile} className="space-y-3 text-xs">
-            <div className="flex items-center gap-3 p-2.5 rounded-xl bg-[#050811] border border-[#1E3A5F]">
-              <Avatar user={{ ...currentUser, displayName: eName, avatarUrl: eAv }} size="md" />
-              <input
-                type="file"
-                accept="image/*"
-                ref={avRef}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) {
-                    const r = new FileReader();
-                    r.onload = (ev) => {
-                      const img = new Image();
-                      img.onload = () => setCropState({ img, zoom: 1, rot: 0, x: 50, y: 50 });
-                      img.src = ev.target.result;
-                    };
-                    r.readAsDataURL(f);
-                  }
-                  e.target.value = '';
-                }}
-                className="hidden"
-              />
-              <button type="button" onClick={() => avRef.current?.click()} className="btn-w py-1.5">
-                <UpIcon />เปลี่ยนรูปโปรไฟล์
+        <Modal title="✨ ปรับแต่งโปรไฟล์ & บัญชี" onClose={() => setEditProf(false)} maxW="max-w-xl">
+          <form onSubmit={handleSaveProfile} className="space-y-3.5 text-xs">
+            {/* Live Member Card Preview */}
+            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#050811] via-[#0F2547]/70 to-[#050811] border border-sky-500/40 shadow-lg">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[10px] font-mono uppercase tracking-wider text-sky-400 font-bold">
+                  Live Preview • ตัวอย่างการแสดงผล
+                </span>
+                <span className="text-[10px] font-mono text-slate-400">
+                  {currentUser.id} • @{eUser.trim() || currentUser.username}
+                </span>
+              </div>
+
+              <div className="flex items-start gap-3">
+                <div className="shrink-0">
+                  <Avatar user={{ ...currentUser, displayName: eName || currentUser.displayName, avatarUrl: eAv }} size="lg" showStatus={true} />
+                </div>
+                <div className="flex-1 min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-sm font-bold text-white truncate">
+                      {eName.trim() || currentUser.displayName}
+                    </span>
+                    <RoleBadge role={currentUser.role} />
+                  </div>
+                  <p className={`text-[11px] line-clamp-2 ${eBio.trim() ? 'text-slate-300' : 'text-slate-500 italic'}`}>
+                    {eBio.trim() || 'ยังไม่ได้เพิ่มคำแนะนำตัว...'}
+                  </p>
+                  <div className="pt-1 flex flex-wrap items-center gap-1.5">
+                    <TagBadges user={currentUser} />
+                    {eSocs.map((s) => {
+                      const clean = safeUrl(s.url);
+                      if (!clean) return null;
+                      const meta = SOCIALS.find((x) => x.id === s.platform);
+                      return (
+                        <a
+                          key={s.id}
+                          href={clean}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2 py-0.5 rounded-full bg-[#050811]/90 border border-[#1E3A5F] hover:border-sky-400 text-[10px] text-sky-300 transition"
+                        >
+                          {meta?.icon || '🔗'} {s.label || s.platform}
+                        </a>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Navigation Tabs (ไม่มีแท็บปิดการแจ้งเตือน) */}
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#050811] border border-[#1E3A5F] font-bold">
+              <button
+                type="button"
+                onClick={() => setProfTab('general')}
+                className={`py-2 px-2 rounded-lg transition-all ${profTab === 'general' ? 'bg-sky-500 text-[#050811] shadow' : 'text-slate-400 hover:text-white'}`}
+              >
+                👤 ข้อมูลทั่วไป
+              </button>
+              <button
+                type="button"
+                onClick={() => setProfTab('social')}
+                className={`py-2 px-2 rounded-lg transition-all ${profTab === 'social' ? 'bg-amber-400 text-[#050811] shadow' : 'text-slate-400 hover:text-white'}`}
+              >
+                🔗 โซเชียล ({eSocs.length}/5)
+              </button>
+              <button
+                type="button"
+                onClick={() => setProfTab('account')}
+                className={`py-2 px-2 rounded-lg transition-all ${profTab === 'account' ? 'bg-white text-[#050811] shadow' : 'text-slate-400 hover:text-white'}`}
+              >
+                🔐 บัญชี & รหัสผ่าน
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 items-end">
-              <div>
-                <label className="block mb-1 text-slate-400 font-bold">ชื่อที่แสดง *</label>
-                <input type="text" value={eName} onChange={(e) => setEName(e.target.value)} className="w-full inp" required />
-              </div>
-              <div>
-                <label className="block mb-1 text-slate-400 font-bold">Username ({Math.max(0, 2 - recentChg(currentUser).length)}/2 ใน 14 วัน)</label>
-                <input type="text" value={eUser} onChange={(e) => setEUser(e.target.value)} className="w-full inp font-mono" required />
-              </div>
-            </div>
+            {/* TAB 1: GENERAL PROFILE */}
+            {profTab === 'general' && (
+              <div className="space-y-3 max-h-[48vh] overflow-y-auto pr-1 custom-scrollbar">
+                {/* Avatar Upload & Cropper Trigger */}
+                <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-[#050811] border border-[#1E3A5F]">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Avatar user={{ ...currentUser, displayName: eName, avatarUrl: eAv }} size="md" />
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-200">รูปโปรไฟล์ (Avatar)</div>
+                      <div className="text-[10px] text-slate-400">รองรับการครอบตัดซูมและหมุนรูปภาพ</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      ref={avRef}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) {
+                          const r = new FileReader();
+                          r.onload = (ev) => {
+                            const img = new Image();
+                            img.onload = () => setCropState({ img, zoom: 1, rot: 0, x: 50, y: 50 });
+                            img.src = ev.target.result;
+                          };
+                          r.readAsDataURL(f);
+                        }
+                        e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
+                    <button type="button" onClick={() => avRef.current?.click()} className="btn-w py-1.5 px-3">
+                      <UpIcon />เปลี่ยนรูปโปรไฟล์
+                    </button>
+                    {eAv && (
+                      <button
+                        type="button"
+                        onClick={() => setEAv('')}
+                        className="px-2.5 py-1.5 rounded-xl bg-red-950/60 text-red-400 border border-red-900 hover:bg-red-600 hover:text-white font-bold transition-colors"
+                      >
+                        ลบรูป
+                      </button>
+                    )}
+                  </div>
+                </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block mb-1 text-slate-400 font-bold">เปลี่ยนรหัสผ่านใหม่ (เว้นว่างไว้หากไม่เปลี่ยน)</label>
-                <div className="relative flex items-center">
-                  <input
-                    type={showPass ? 'text' : 'password'}
-                    value={ePass}
-                    onChange={(e) => setEPass(e.target.value)}
-                    placeholder="กรอกเฉพาะเมื่อต้องการตั้งใหม่..."
-                    className="w-full inp pr-16 font-mono"
+                {/* Display Name + BirthDate */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+                  <div className="sm:col-span-2">
+                    <label className="block mb-1 text-slate-300 font-bold">
+                      ชื่อที่แสดง (Display Name) <span className="text-red-400">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={32}
+                      value={eName}
+                      onChange={(e) => setEName(e.target.value)}
+                      placeholder="ชื่อที่จะแสดงในห้องแชตและกระดานโพสต์"
+                      className="w-full inp"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block mb-1 text-slate-300 font-bold">🎂 วันเกิด</label>
+                    <input
+                      type="date"
+                      value={eBd}
+                      onChange={(e) => setEBd(e.target.value)}
+                      className="w-full inp font-mono text-slate-300"
+                    />
+                  </div>
+                </div>
+
+                {/* Bio */}
+                <div>
+                  <div className="flex justify-between items-center mb-1">
+                    <label className="text-slate-300 font-bold">คำแนะนำตัว (Bio)</label>
+                    <span className="font-mono text-[10px] text-slate-500">{eBio.length}/140</span>
+                  </div>
+                  <textarea
+                    rows={3}
+                    maxLength={140}
+                    value={eBio}
+                    onChange={(e) => setEBio(e.target.value)}
+                    placeholder="เขียนคำอธิบายตัวเองสั้นๆ..."
+                    className="w-full inp resize-none"
                   />
-                  <button type="button" onClick={() => setShowPass(!showPass)} className="absolute right-2 px-2 py-0.5 rounded bg-[#0B1325] text-[10px]">
-                    {showPass ? '🙈 ซ่อน' : '👁️ ดู'}
-                  </button>
                 </div>
               </div>
-              <div>
-                <label className="block mb-1 text-slate-400 font-bold">วันเกิด</label>
-                <input type="date" value={eBd} onChange={(e) => setEBd(e.target.value)} className="w-full inp font-mono text-slate-300" />
+            )}
+
+            {/* TAB 2: SOCIAL LINKS */}
+            {profTab === 'social' && (
+              <div className="space-y-3 max-h-[48vh] overflow-y-auto pr-1 custom-scrollbar">
+                <div className="p-3 rounded-xl bg-[#050811] border border-[#1E3A5F] space-y-2.5">
+                  <div className="flex justify-between items-center">
+                    <label className="text-slate-300 font-bold">🔗 เพิ่มช่องทางการติดตาม (สูงสุด 5 ลิงก์)</label>
+                    <span className="font-mono text-[10px] text-amber-400">{eSocs.length}/5</span>
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-1.5">
+                    <div className="flex gap-1.5 sm:shrink-0">
+                      <select
+                        value={sPlat}
+                        onChange={(e) => setSPlat(e.target.value)}
+                        className="bg-[#0B1325] border border-[#1E3A5F] rounded-lg px-2 py-1.5 shrink-0 outline-none focus:border-sky-500"
+                      >
+                        {SOCIALS.map((s) => (
+                          <option key={s.id} value={s.id}>{s.icon} {s.id}</option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        maxLength={24}
+                        value={sLbl}
+                        onChange={(e) => setSLbl(e.target.value)}
+                        placeholder="ชื่อปุ่ม..."
+                        className="flex-1 sm:flex-none sm:w-28 min-w-0 bg-[#0B1325] border border-[#1E3A5F] rounded-lg px-2 py-1.5 outline-none focus:border-sky-500"
+                      />
+                    </div>
+                    <div className="flex gap-1.5 flex-1 min-w-0">
+                      <input
+                        type="text"
+                        value={sUrl}
+                        onChange={(e) => setSUrl(e.target.value)}
+                        placeholder="https://..."
+                        className="flex-1 min-w-0 bg-[#0B1325] border border-[#1E3A5F] rounded-lg px-2 py-1.5 outline-none focus:border-sky-500"
+                      />
+                      <button
+                        type="button"
+                        disabled={eSocs.length >= 5}
+                        onClick={() => {
+                          if (eSocs.length >= 5) return alert('เพิ่มลิงก์โซเชียลได้สูงสุด 5 รายการ');
+                          const clean = safeUrl(sUrl);
+                          if (!clean) return alert('URL ไม่ถูกต้อง กรุณาใส่ลิงก์ที่ขึ้นต้นด้วย https://');
+                          setESocs([...eSocs, { id: 's-' + Date.now(), platform: sPlat, label: sLbl.trim() || sPlat, url: clean }]);
+                          setSUrl('');
+                          setSLbl('');
+                        }}
+                        className="btn-w py-1.5 px-3.5 shrink-0 disabled:opacity-40"
+                      >
+                        เพิ่ม
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {eSocs.length === 0 ? (
+                  <div className="p-6 rounded-xl bg-[#050811] border border-dashed border-[#1E3A5F] text-center text-slate-500">
+                    ยังไม่มีลิงก์โซเชียล เพิ่มด้านบนเพื่อให้แสดงบนโปรไฟล์ของคุณ
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    {eSocs.map((s) => {
+                      const meta = SOCIALS.find((x) => x.id === s.platform);
+                      return (
+                        <div key={s.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#050811] border border-[#1E3A5F]">
+                          <span className="min-w-0 truncate">
+                            <span className="mr-1">{meta?.icon || '🔗'}</span>
+                            <strong className="text-slate-200">{s.label}</strong>:{' '}
+                            <a href={safeUrl(s.url)} target="_blank" rel="noopener noreferrer" className="text-sky-400 hover:underline">
+                              {s.url}
+                            </a>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setESocs(eSocs.filter((x) => x.id !== s.id))}
+                            className="text-red-400 font-bold px-2.5 py-1 bg-red-950/50 hover:bg-red-600 hover:text-white rounded-lg shrink-0 transition-colors"
+                          >
+                            ลบ
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            </div>
+            )}
 
-            <div>
-              <label className="block mb-1 text-slate-400 font-bold">คำแนะนำตัว (Bio)</label>
-              <textarea rows={2} value={eBio} onChange={(e) => setEBio(e.target.value)} placeholder="เขียนคำอธิบายตัวเองสั้นๆ..." className="w-full inp" />
-            </div>
-
-            <div className="p-2.5 rounded-xl bg-[#050811] border border-[#1E3A5F] space-y-2 mt-2">
-              <label className="block text-slate-400 font-bold mb-1">🔗 ช่องทางการติดตาม (Social Links)</label>
-              <div className="flex flex-col sm:flex-row gap-1.5">
-                <div className="flex gap-1.5 sm:shrink-0">
-                  <select value={sPlat} onChange={(e) => setSPlat(e.target.value)} className="bg-[#0B1325] border border-[#1E3A5F] rounded-lg px-2 py-1.5 shrink-0 outline-none focus:border-sky-500">
-                    {SOCIALS.map((s) => <option key={s.id} value={s.id}>{s.icon} {s.id}</option>)}
-                  </select>
-                  <input type="text" value={sLbl} onChange={(e) => setSLbl(e.target.value)} placeholder="ชื่อปุ่ม..." className="flex-1 sm:flex-none sm:w-24 min-w-0 bg-[#0B1325] border border-[#1E3A5F] rounded-lg px-2 py-1.5 outline-none focus:border-sky-500" />
+            {/* TAB 3: ACCOUNT & SECURITY (Username limit 2/14 days + Password) */}
+            {profTab === 'account' && (
+              <div className="space-y-3 max-h-[48vh] overflow-y-auto pr-1 custom-scrollbar">
+                {/* Username Section */}
+                <div className="p-3 rounded-xl bg-[#050811] border border-[#1E3A5F] space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <label className="text-slate-200 font-bold">
+                      Username <span className="text-red-400">*</span>
+                    </label>
+                    <span className={`px-2 py-0.5 rounded-full font-mono text-[10px] font-bold border ${
+                      remainingUsernameChanges > 0
+                        ? 'bg-sky-950/60 border-sky-500/40 text-sky-300'
+                        : 'bg-amber-950/60 border-amber-500/40 text-amber-300'
+                    }`}>
+                      สิทธิ์เปลี่ยนคงเหลือ {remainingUsernameChanges}/2 ครั้งใน 14 วัน
+                    </span>
+                  </div>
+                  <input
+                    type="text"
+                    value={eUser}
+                    onChange={(e) => setEUser(e.target.value)}
+                    disabled={remainingUsernameChanges === 0}
+                    className="w-full inp font-mono disabled:opacity-60 disabled:cursor-not-allowed"
+                    required
+                  />
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    {remainingUsernameChanges > 0
+                      ? 'สามารถเปลี่ยน Username ได้สูงสุด 2 ครั้ง ภายในระยะเวลา 14 วัน และต้องไม่ซ้ำกับสมาชิกท่านอื่น'
+                      : 'คุณใช้สิทธิ์เปลี่ยน Username ครบ 2 ครั้งในรอบ 14 วันแล้ว กรุณารอให้ครบกำหนดก่อนเปลี่ยนอีกครั้ง'}
+                  </p>
                 </div>
-                <div className="flex gap-1.5 flex-1 min-w-0">
-                  <input type="text" value={sUrl} onChange={(e) => setSUrl(e.target.value)} placeholder="URL..." className="flex-1 min-w-0 bg-[#0B1325] border border-[#1E3A5F] rounded-lg px-2 py-1.5 outline-none focus:border-sky-500" />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const clean = safeUrl(sUrl);
-                      if (!clean) return alert('URL ไม่ถูกต้อง กรุณาใส่ลิงก์ที่ขึ้นต้นด้วย https://');
-                      setESocs([...eSocs, { id: 's-' + Date.now(), platform: sPlat, label: sLbl.trim() || sPlat, url: clean }]);
-                      setSUrl('');
-                      setSLbl('');
-                    }}
-                    className="btn-w py-1.5 px-3.5 shrink-0"
-                  >
-                    เพิ่ม
-                  </button>
+
+                {/* Password Change Section */}
+                <div className="p-3 rounded-xl bg-[#050811] border border-[#1E3A5F] space-y-2">
+                  <label className="block text-slate-200 font-bold">
+                    เปลี่ยนรหัสผ่านใหม่ (เว้นว่างไว้หากไม่ต้องการเปลี่ยน)
+                  </label>
+                  <div className="relative flex items-center">
+                    <input
+                      type={showPass ? 'text' : 'password'}
+                      value={ePass}
+                      onChange={(e) => setEPass(e.target.value)}
+                      placeholder="กรอกรหัสผ่านใหม่ (อย่างน้อย 4 ตัวอักษร)..."
+                      className="w-full inp pr-16 font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPass(!showPass)}
+                      className="absolute right-2 px-2 py-0.5 rounded bg-[#0B1325] border border-[#1E3A5F] text-[10px] text-slate-300 hover:text-white"
+                    >
+                      {showPass ? '🙈 ซ่อน' : '👁️ ดู'}
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    เมื่อกดบันทึก ระบบจะให้กรอก <strong className="text-slate-200">รหัสผ่านเดิม</strong> เพื่อยืนยันความปลอดภัย
+                  </p>
                 </div>
               </div>
-              {eSocs.map((s) => (
-                <div key={s.id} className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#0B1325] border border-white/5">
-                  <span className="min-w-0 truncate">
-                    {s.label}: <a href={safeUrl(s.url)} target="_blank" rel="noopener noreferrer" className="text-sky-400 hover:underline">{s.url}</a>
-                  </span>
-                  <button type="button" onClick={() => setESocs(eSocs.filter((x) => x.id !== s.id))} className="text-red-400 font-bold px-2 py-0.5 hover:bg-red-950/50 rounded shrink-0">ลบ</button>
-                </div>
-              ))}
-            </div>
+            )}
 
-            {profErr && <div className="p-2 rounded bg-red-950 text-red-200 font-bold">{profErr}</div>}
+            {profErr && (
+              <div className="p-2.5 rounded-xl bg-red-950/70 border border-red-700 text-red-200 font-bold">
+                ⚠️ {profErr}
+              </div>
+            )}
 
-            <div className="pt-3 border-t border-[#1E3A5F] mt-4">
-              <button type="submit" disabled={profBusy} className="w-full btn-w py-2.5 shadow-lg disabled:opacity-50">
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#1E3A5F]">
+              <button
+                type="button"
+                onClick={() => setEditProf(false)}
+                className="px-4 py-2 rounded-xl font-bold bg-[#050811] text-slate-300 border border-[#1E3A5F] hover:text-white transition-colors"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="submit"
+                disabled={profBusy}
+                className="btn-w py-2 px-5 shadow-lg disabled:opacity-50"
+              >
                 {profBusy ? '⏳ กำลังบันทึก...' : '💾 บันทึกโปรไฟล์'}
               </button>
             </div>
@@ -520,15 +783,33 @@ export default function GlobalModals({
         </Modal>
       )}
 
-      {/* 4. Avatar Cropper Modal */}
+      {/* 4. Avatar Cropper Modal (Supports Drag + Zoom + Rotate + Reset) */}
       {cropState && (
         <Modal title="✂️ ปรับแต่งรูปโปรไฟล์" onClose={() => setCropState(null)} maxW="max-w-md">
-          <div className="flex flex-col items-center space-y-5">
-            <div className="relative w-48 h-48 sm:w-64 sm:h-64 border-4 border-sky-500/50 rounded-full overflow-hidden bg-black shadow-[0_0_20px_rgba(0,0,0,0.8)] cursor-crosshair">
+          <div className="flex flex-col items-center space-y-4">
+            <div className="text-[11px] text-slate-400">
+              ลากรูปในวงกลมเพื่อจัดตำแหน่ง หรือใช้แถบควบคุมด้านล่าง
+            </div>
+
+            <div
+              onMouseDown={(e) => startCropDrag(e.clientX, e.clientY)}
+              onMouseMove={(e) => moveCropDrag(e.clientX, e.clientY)}
+              onMouseUp={endCropDrag}
+              onMouseLeave={endCropDrag}
+              onTouchStart={(e) => {
+                if (e.touches?.[0]) startCropDrag(e.touches[0].clientX, e.touches[0].clientY);
+              }}
+              onTouchMove={(e) => {
+                if (e.touches?.[0]) moveCropDrag(e.touches[0].clientX, e.touches[0].clientY);
+              }}
+              onTouchEnd={endCropDrag}
+              className="relative w-52 h-52 sm:w-64 sm:h-64 border-4 border-sky-500/60 rounded-full overflow-hidden bg-[#0F2547] shadow-[0_0_24px_rgba(0,0,0,0.85)] cursor-grab active:cursor-grabbing select-none touch-none"
+            >
               <img
                 src={cropState.img.src}
                 alt="crop-preview"
-                className="absolute pointer-events-none"
+                draggable={false}
+                className="absolute pointer-events-none select-none"
                 style={{
                   width: `${cropState.zoom * 100}%`,
                   height: 'auto',
@@ -539,25 +820,72 @@ export default function GlobalModals({
                   top: `${cropState.y}%`
                 }}
               />
-              <div className="absolute inset-0 bg-black/20 pointer-events-none rounded-full shadow-[inset_0_0_20px_rgba(0,0,0,0.8)]"></div>
+              <div className="absolute inset-0 bg-black/15 pointer-events-none rounded-full shadow-[inset_0_0_20px_rgba(0,0,0,0.75)]"></div>
             </div>
 
-            <div className="w-full space-y-3.5 text-xs bg-[#050811] p-4 rounded-2xl border border-[#1E3A5F] shadow-inner">
+            <div className="w-full space-y-3 text-xs bg-[#050811] p-4 rounded-2xl border border-[#1E3A5F] shadow-inner">
               <div className="flex items-center gap-3">
-                <span className="w-12 text-slate-400 font-bold">🔍 ซูม:</span>
-                <input type="range" min="0.5" max="3" step="0.1" value={cropState.zoom} onChange={(e) => setCropState({ ...cropState, zoom: parseFloat(e.target.value) })} className="flex-1 accent-sky-500" />
+                <span className="w-14 text-slate-400 font-bold">🔍 ซูม:</span>
+                <input
+                  type="range"
+                  min="0.5"
+                  max="3"
+                  step="0.05"
+                  value={cropState.zoom}
+                  onChange={(e) => setCropState({ ...cropState, zoom: parseFloat(e.target.value) })}
+                  className="flex-1 accent-sky-500"
+                />
+                <span className="w-10 text-right font-mono text-[10px] text-sky-300">
+                  {Math.round(cropState.zoom * 100)}%
+                </span>
               </div>
               <div className="flex items-center gap-3">
-                <span className="w-12 text-slate-400 font-bold">↔️ แกน X:</span>
-                <input type="range" min="0" max="100" value={cropState.x} onChange={(e) => setCropState({ ...cropState, x: parseInt(e.target.value, 10) })} className="flex-1 accent-sky-500" />
+                <span className="w-14 text-slate-400 font-bold">↔️ แกน X:</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={cropState.x}
+                  onChange={(e) => setCropState({ ...cropState, x: parseInt(e.target.value, 10) })}
+                  className="flex-1 accent-sky-500"
+                />
+                <span className="w-10 text-right font-mono text-[10px] text-slate-400">{cropState.x}%</span>
               </div>
               <div className="flex items-center gap-3">
-                <span className="w-12 text-slate-400 font-bold">↕️ แกน Y:</span>
-                <input type="range" min="0" max="100" value={cropState.y} onChange={(e) => setCropState({ ...cropState, y: parseInt(e.target.value, 10) })} className="flex-1 accent-sky-500" />
+                <span className="w-14 text-slate-400 font-bold">↕️ แกน Y:</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={cropState.y}
+                  onChange={(e) => setCropState({ ...cropState, y: parseInt(e.target.value, 10) })}
+                  className="flex-1 accent-sky-500"
+                />
+                <span className="w-10 text-right font-mono text-[10px] text-slate-400">{cropState.y}%</span>
               </div>
               <div className="flex justify-center gap-2 pt-3 border-t border-[#1E3A5F]">
-                <button type="button" onClick={() => setCropState({ ...cropState, rot: (cropState.rot - 90) % 360 })} className="btn-d py-1.5 px-4 flex-1 font-bold text-sky-200">↺ หมุนซ้าย</button>
-                <button type="button" onClick={() => setCropState({ ...cropState, rot: (cropState.rot + 90) % 360 })} className="btn-d py-1.5 px-4 flex-1 font-bold text-sky-200">หมุนขวา ↻</button>
+                <button
+                  type="button"
+                  onClick={() => setCropState({ ...cropState, rot: (cropState.rot - 90) % 360 })}
+                  className="btn-d py-1.5 px-3 flex-1 font-bold text-sky-200"
+                >
+                  ↺ หมุนซ้าย
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCropState({ ...cropState, zoom: 1, rot: 0, x: 50, y: 50 })}
+                  className="btn-d py-1.5 px-3 font-bold text-slate-300"
+                  title="คืนค่าเริ่มต้น"
+                >
+                  รีเซ็ต
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCropState({ ...cropState, rot: (cropState.rot + 90) % 360 })}
+                  className="btn-d py-1.5 px-3 flex-1 font-bold text-sky-200"
+                >
+                  หมุนขวา ↻
+                </button>
               </div>
             </div>
 
