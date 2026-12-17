@@ -566,7 +566,7 @@ export default function OwnerDmGamesLab({ onClose = null, isModal = false }) {
     }
   };
 
-  const renderBoard = () => {
+    const renderBoard = () => {
     if (selectedGame === 'connect4') {
       return (
         <div className="bg-blue-800/90 p-3 rounded-2xl border-4 border-blue-950 shadow-xl w-full max-w-[340px] mx-auto">
@@ -680,19 +680,33 @@ export default function OwnerDmGamesLab({ onClose = null, isModal = false }) {
 
     if (selectedGame === 'checkers') {
       return (
-        <div className="grid grid-cols-8 bg-[#050811] p-1.5 rounded-xl border-4 border-[#1E3A5F] w-full max-w-[320px] mx-auto aspect-square">
-          {simState.board.map((row, r) => row.map((cell, c) => {
-            const dark = (r + c) % 2 === 1;
-            return (
-              <div key={`${r}-${c}`} style={{ backgroundColor: dark ? '#78350F' : '#FDE68A' }} className="flex items-center justify-center">
-                {cell && (
-                  <div className={`w-[76%] h-[76%] rounded-full flex items-center justify-center text-[10px] font-bold shadow ${cell.p === 1 ? 'bg-red-600 text-white' : 'bg-slate-800 text-amber-300 border border-slate-500'}`}>
-                    {cell.k ? '♚' : ''}
+        <div className="w-full max-w-[320px] aspect-square shrink-0 mx-auto bg-[#050811] p-1.5 rounded-xl border-4 border-[#1E3A5F] box-border">
+          <div className="grid grid-cols-8 grid-rows-8 w-full h-full">
+            {simState.board.map((row, r) =>
+              row.map((cell, c) => {
+                const dark = (r + c) % 2 === 1;
+                return (
+                  <div
+                    key={`${r}-${c}`}
+                    style={{ backgroundColor: dark ? '#78350F' : '#FDE68A' }}
+                    className="relative w-full h-full aspect-square overflow-hidden flex items-center justify-center select-none"
+                  >
+                    {cell && (
+                      <div
+                        className={`w-[72%] h-[72%] shrink-0 rounded-full flex items-center justify-center text-[11px] leading-none font-bold shadow ${
+                          cell.p === 1
+                            ? 'bg-red-600 text-white'
+                            : 'bg-slate-800 text-amber-300 border border-slate-500'
+                        }`}
+                      >
+                        {cell.k ? <span className="leading-none">♚</span> : null}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            );
-          }))}
+                );
+              })
+            )}
+          </div>
         </div>
       );
     }
@@ -716,17 +730,70 @@ export default function OwnerDmGamesLab({ onClose = null, isModal = false }) {
       );
     }
 
-    return (
-      <div className="w-full max-w-[360px] mx-auto bg-[#050811] p-4 rounded-xl border border-[#1E3A5F] text-center space-y-2">
-        <div className="text-xs font-bold text-amber-300">♟️ Chess Simulation (FEN)</div>
-        <div className="text-[10px] font-mono text-slate-300 break-all bg-[#0B1325] p-2 rounded-lg border border-[#1E3A5F]">
-          {simState.fen}
+    if (selectedGame === 'chess') {
+      const chessBoard = (() => {
+        if (typeof window !== 'undefined' && window.Chess && simState.fen) {
+          try {
+            const temp = new window.Chess(simState.fen);
+            return temp.board();
+          } catch {
+            return null;
+          }
+        }
+        return null;
+      })();
+
+      const pieceSymbols = { p: '♟', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚' };
+
+      return (
+        <div className="flex flex-col items-center w-full gap-2">
+          {chessBoard ? (
+            <div className="border-4 border-slate-700 bg-slate-800 p-1 rounded-lg">
+              <div className="grid grid-cols-8 grid-rows-8 w-64 h-64 sm:w-80 sm:h-80">
+                {chessBoard.map((row, ri) =>
+                  row.map((p, ci) => {
+                    const isDark = (ri + ci) % 2 !== 0;
+                    const bg = isDark ? '#1E3A5F' : '#60A5FA';
+                    return (
+                      <div
+                        key={`${ri}-${ci}`}
+                        style={{ backgroundColor: bg }}
+                        className="w-full h-full aspect-square overflow-hidden flex items-center justify-center text-xl sm:text-3xl select-none"
+                      >
+                        {p && (
+                          <span
+                            className="leading-none"
+                            style={{
+                              color: p.color === 'w' ? '#fff' : '#050811',
+                              textShadow: p.color === 'b' ? '0 0 2px #fff' : '0 0 2px #000'
+                            }}
+                          >
+                            {pieceSymbols[p.type]}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="w-full max-w-[360px] bg-[#050811] p-4 rounded-xl border border-[#1E3A5F] text-center space-y-2">
+              <div className="text-xs font-bold text-amber-300">♟️ Chess Simulation (FEN)</div>
+              <div className="text-[10px] font-mono text-slate-300 break-all bg-[#0B1325] p-2 rounded-lg border border-[#1E3A5F]">
+                {simState.fen}
+              </div>
+              <div className="text-[10px] text-slate-400">กำลังรอโหลดเอนจิน Chess.js</div>
+            </div>
+          )}
+          <div className="text-[10px] font-mono text-slate-400 break-all max-w-[360px] text-center">
+            FEN: {simState.fen}
+          </div>
         </div>
-        <div className="text-[10px] text-slate-400">
-          {typeof window !== 'undefined' && window.Chess ? 'พร้อมเดินด้วยเอนจิน Chess.js' : 'กำลังรอ Chess.js'}
-        </div>
-      </div>
-    );
+      );
+    }
+
+    return null;
   };
 
   const content = (

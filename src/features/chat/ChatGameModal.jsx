@@ -214,10 +214,19 @@ function CheckersInner({ gameData, isPlayer1, isPlayer2, isSpectator, gameId, cu
 
           const renderCell = board[r][c];
           return (
-            <div key={`${r}-${c}`} onClick={() => onClick(visualR, visualC)} style={{ backgroundColor: bg }} className="flex items-center justify-center cursor-pointer">
+            <div
+              key={`${r}-${c}`}
+              onClick={() => onClick(visualR, visualC)}
+              style={{ backgroundColor: bg }}
+              className="w-full h-full aspect-square overflow-hidden flex items-center justify-center cursor-pointer select-none"
+            >
               {renderCell && (
-                <div className={`w-[80%] h-[80%] rounded-full shadow-md flex items-center justify-center ${renderCell.p === 1 ? 'bg-red-600' : 'bg-slate-800 border-2 border-slate-600'}`}>
-                  {renderCell.k && <span className="text-white text-xs">♚</span>}
+                <div
+                  className={`w-[72%] h-[72%] shrink-0 rounded-full shadow-md flex items-center justify-center leading-none ${
+                    renderCell.p === 1 ? 'bg-red-600' : 'bg-slate-800 border-2 border-slate-600'
+                  }`}
+                >
+                  {renderCell.k && <span className="text-white text-xs leading-none">♚</span>}
                 </div>
               )}
             </div>
