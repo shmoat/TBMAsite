@@ -34,7 +34,7 @@ function ChessInner({ gameData, isPlayer1, isPlayer2, isSpectator, gameId, curre
         db.collection('bma_chat_games').doc(gameId).update({
           status: 'ended',
           winner: isWhiteTurn ? gameData.players[1] : gameData.players[0]
-        });
+        }).catch(() => {});
       }
     }, 1000);
     return () => clearInterval(intv);
@@ -73,7 +73,11 @@ function ChessInner({ gameData, isPlayer1, isPlayer2, isSpectator, gameId, curre
           else upd['gameState.bTime'] = gameData.gameState.bTime - diff;
           upd['gameState.lastMoveAt'] = Date.now();
         }
-        await db.collection('bma_chat_games').doc(gameId).update(upd);
+        try {
+          await db.collection('bma_chat_games').doc(gameId).update(upd);
+        } catch (err) {
+          alert(err?.message || 'ไม่สามารถส่งตาเดินหมากได้');
+        }
       }
       setSelected(null);
       setValidMoves([]);
@@ -179,12 +183,16 @@ function CheckersInner({ gameData, isPlayer1, isPlayer2, isSpectator, gameId, cu
         newB.forEach((row) => row.forEach((cell) => { if (cell && cell.p !== myP) eCnt++; }));
         const st = eCnt === 0 ? 'ended' : 'playing';
 
-        await db.collection('bma_chat_games').doc(gameId).update({
-          'gameState.board': newB.reduce((a, b) => a.concat(b), []),
-          'gameState.turn': myP === 1 ? 2 : 1,
-          status: st,
-          winner: st === 'ended' ? currentUser.id : null
-        });
+        try {
+          await db.collection('bma_chat_games').doc(gameId).update({
+            'gameState.board': newB.reduce((a, b) => a.concat(b), []),
+            'gameState.turn': myP === 1 ? 2 : 1,
+            status: st,
+            winner: st === 'ended' ? currentUser.id : null
+          });
+        } catch (err) {
+          alert(err?.message || 'ไม่สามารถส่งตาเดินหมากฮอสได้');
+        }
       }
       setSelected(null);
       setValidMoves([]);
@@ -270,7 +278,11 @@ function SnlInner({ gameData, isSpectator, gameId, getAuthor, currentUser }) {
       upd.status = 'ended';
       upd.winner = gameData.players[myP - 1];
     }
-    await db.collection('bma_chat_games').doc(gameId).update(upd);
+    try {
+      await db.collection('bma_chat_games').doc(gameId).update(upd);
+    } catch (err) {
+      alert(err?.message || 'ไม่สามารถบันทึกผลทอยลูกเต๋าได้');
+    }
   };
 
   const getPos = (num) => {
@@ -374,12 +386,16 @@ function Connect4Inner({ gameData, isPlayer1, isSpectator, gameId, currentUser }
     if (checkWin(newB, myP)) { st = 'ended'; w = currentUser.id; }
     else if (newB[0].every((c) => c !== 0)) { st = 'ended'; w = 'draw'; }
 
-    await db.collection('bma_chat_games').doc(gameId).update({
-      'gameState.board': newB.map((row) => ({ cols: row })),
-      'gameState.turn': myP === 1 ? 2 : 1,
-      status: st,
-      winner: w
-    });
+    try {
+      await db.collection('bma_chat_games').doc(gameId).update({
+        'gameState.board': newB.map((row) => ({ cols: row })),
+        'gameState.turn': myP === 1 ? 2 : 1,
+        status: st,
+        winner: w
+      });
+    } catch (err) {
+      alert(err?.message || 'ไม่สามารถหยอดเหรียญได้');
+    }
   };
 
   return (
@@ -440,23 +456,27 @@ function DominoInner({ gameData, isPlayer1, isSpectator, gameId, currentUser }) 
     const st = newHand.length === 0 ? 'ended' : 'playing';
     const w = st === 'ended' ? currentUser.id : null;
 
-    await db.collection('bma_chat_games').doc(gameId).update({
-      [`gameState.p${myP}Hand`]: newHand,
-      'gameState.boardPieces': newBoard,
-      'gameState.turn': myP === 1 ? 2 : 1,
-      'gameState.hasDrawn': false,
-      'gameState.passCount': 0,
-      status: st,
-      winner: w
-    });
-    setSelIdx(null);
+    try {
+      await db.collection('bma_chat_games').doc(gameId).update({
+        [`gameState.p${myP}Hand`]: newHand,
+        'gameState.boardPieces': newBoard,
+        'gameState.turn': myP === 1 ? 2 : 1,
+        'gameState.hasDrawn': false,
+        'gameState.passCount': 0,
+        status: st,
+        winner: w
+      });
+      setSelIdx(null);
 
-    setTimeout(() => {
-      if (boardRef.current) {
-        if (side === 'left') boardRef.current.scrollTo({ left: 0, behavior: 'smooth' });
-        else boardRef.current.scrollTo({ left: boardRef.current.scrollWidth, behavior: 'smooth' });
-      }
-    }, 100);
+      setTimeout(() => {
+        if (boardRef.current) {
+          if (side === 'left') boardRef.current.scrollTo({ left: 0, behavior: 'smooth' });
+          else boardRef.current.scrollTo({ left: boardRef.current.scrollWidth, behavior: 'smooth' });
+        }
+      }, 100);
+    } catch (err) {
+      alert(err?.message || 'ไม่สามารถลงโดมิโนได้');
+    }
   };
 
   const drawDomino = async () => {
@@ -464,22 +484,30 @@ function DominoInner({ gameData, isPlayer1, isSpectator, gameId, currentUser }) 
     const newDeck = [...deck];
     const newPiece = newDeck.pop();
     const newHand = [...myHand, newPiece];
-    await db.collection('bma_chat_games').doc(gameId).update({
-      [`gameState.p${myP}Hand`]: newHand,
-      'gameState.deck': newDeck
-    });
+    try {
+      await db.collection('bma_chat_games').doc(gameId).update({
+        [`gameState.p${myP}Hand`]: newHand,
+        'gameState.deck': newDeck
+      });
+    } catch (err) {
+      alert(err?.message || 'ไม่สามารถจั่วไพ่ได้');
+    }
   };
 
   const passTurn = async () => {
     if (gameData.status !== 'playing' || isSpectator || turn !== myP || hasAnyMove || deck.length > 0) return;
     const newPassCount = (gs.passCount || 0) + 1;
     const st = newPassCount >= 2 ? 'ended' : 'playing';
-    await db.collection('bma_chat_games').doc(gameId).update({
-      'gameState.turn': myP === 1 ? 2 : 1,
-      'gameState.passCount': newPassCount,
-      status: st,
-      winner: st === 'ended' ? 'draw' : null
-    });
+    try {
+      await db.collection('bma_chat_games').doc(gameId).update({
+        'gameState.turn': myP === 1 ? 2 : 1,
+        'gameState.passCount': newPassCount,
+        status: st,
+        winner: st === 'ended' ? 'draw' : null
+      });
+    } catch (err) {
+      alert(err?.message || 'ไม่สามารถข้ามตาได้');
+    }
   };
 
   const renderTile = (d, isH, onClick, sel, key) => {
@@ -599,14 +627,18 @@ function StttInner({ gameData, isPlayer1, isSpectator, gameId, currentUser }) {
       if (available.length > 0) nextActive = available[Math.floor(Math.random() * available.length)];
     }
 
-    await db.collection('bma_chat_games').doc(gameId).update({
-      'gameState.board': newB.map((cells) => ({ cells })),
-      'gameState.wonBoards': newW,
-      'gameState.activeBoard': nextActive,
-      'gameState.turn': myP === 1 ? 2 : 1,
-      status: st,
-      winner: w
-    });
+    try {
+      await db.collection('bma_chat_games').doc(gameId).update({
+        'gameState.board': newB.map((cells) => ({ cells })),
+        'gameState.wonBoards': newW,
+        'gameState.activeBoard': nextActive,
+        'gameState.turn': myP === 1 ? 2 : 1,
+        status: st,
+        winner: w
+      });
+    } catch (err) {
+      alert(err?.message || 'ไม่สามารถวางหมากได้');
+    }
   };
 
   return (
@@ -688,9 +720,9 @@ export default function ChatGameModal({ gameId, onClose, activeRoom, roomKey }) 
                 players: newPlayers,
                 status: 'playing',
                 gameState: getInitState(data.type, data.timerSetting)
-              });
+              }).catch(() => {});
             } else {
-              db.collection('bma_chat_games').doc(gameId).update({ players: newPlayers });
+              db.collection('bma_chat_games').doc(gameId).update({ players: newPlayers }).catch(() => {});
             }
           }
         }
@@ -720,39 +752,47 @@ export default function ChatGameModal({ gameId, onClose, activeRoom, roomKey }) 
     const rm = [...(gameData.rematch || [])];
     if (!rm.includes(currentUser.id)) {
       rm.push(currentUser.id);
-      if (rm.length >= Math.min(2, gameData.players.length)) {
-        await db.collection('bma_chat_games').doc(gameId).update({
-          status: 'playing',
-          gameState: getInitState(gameData.type, gameData.timerSetting),
-          rematch: [],
-          winner: null
-        });
-      } else {
-        await db.collection('bma_chat_games').doc(gameId).update({ rematch: rm });
+      try {
+        if (rm.length >= Math.min(2, gameData.players.length)) {
+          await db.collection('bma_chat_games').doc(gameId).update({
+            status: 'playing',
+            gameState: getInitState(gameData.type, gameData.timerSetting),
+            rematch: [],
+            winner: null
+          });
+        } else {
+          await db.collection('bma_chat_games').doc(gameId).update({ rematch: rm });
+        }
+      } catch (err) {
+        alert(err?.message || 'ไม่สามารถขอเล่นใหม่อีกครั้งได้');
       }
     }
   };
 
   const handleShare = async () => {
-    const mid = 'msg-' + Date.now() + Math.floor(Math.random() * 1000);
-    await db.collection('bma_messages').doc(mid).set({
-      id: mid,
-      roomKey,
-      senderId: currentUser.id,
-      receiverId: activeRoom.type === 'dm' ? activeRoom.id : null,
-      text: '🏆 แชร์ผลการแข่งขัน: ' + (gameData.name || CHAT_GAMES_LIST[gameData.type]),
-      isGameResult: true,
-      gameId,
-      gameType: gameData.type,
-      gameName: gameData.name || CHAT_GAMES_LIST[gameData.type],
-      gameResultData: { winner: gameData.winner },
-      readBy: [currentUser.id],
-      isDeleted: false,
-      time: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
-      timestamp: Date.now(),
-      serverCreatedAt: svrTs()
-    });
-    onClose();
+    try {
+      const mid = 'msg-' + Date.now() + Math.floor(Math.random() * 1000);
+      await db.collection('bma_messages').doc(mid).set({
+        id: mid,
+        roomKey,
+        senderId: currentUser.id,
+        receiverId: activeRoom.type === 'dm' ? activeRoom.id : null,
+        text: '🏆 แชร์ผลการแข่งขัน: ' + (gameData.name || CHAT_GAMES_LIST[gameData.type]),
+        isGameResult: true,
+        gameId,
+        gameType: gameData.type,
+        gameName: gameData.name || CHAT_GAMES_LIST[gameData.type],
+        gameResultData: { winner: gameData.winner },
+        readBy: [currentUser.id],
+        isDeleted: false,
+        time: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+        timestamp: Date.now(),
+        serverCreatedAt: svrTs()
+      });
+      onClose();
+    } catch (err) {
+      alert(err?.message || 'ไม่สามารถแชร์ผลการแข่งขันได้');
+    }
   };
 
   return (
@@ -779,7 +819,7 @@ export default function ChatGameModal({ gameId, onClose, activeRoom, roomKey }) 
         {gameData.status === 'waiting' && gameData.type === 'snl' && isPlayer1 && gameData.players.length >= 2 && (
           <button
             type="button"
-            onClick={() => db.collection('bma_chat_games').doc(gameId).update({ status: 'playing', gameState: getInitState('snl', null) })}
+            onClick={() => db.collection('bma_chat_games').doc(gameId).update({ status: 'playing', gameState: getInitState('snl', null) }).catch((err) => alert(err?.message || 'เริ่มเกมไม่สำเร็จ'))}
             className="btn-w text-xs py-1.5 px-6 self-center animate-pulse mt-2"
           >
             ▶ เริ่มเลย ({gameData.players.length}/4 คน)

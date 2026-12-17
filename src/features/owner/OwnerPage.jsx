@@ -6,6 +6,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useUI } from '../../contexts/UIContext';
 import { Avatar, RoleBadge, TagBadges, Modal, getStatusInfo } from '../../components/BasicUI';
 import { AuditLogPanel } from '../../components/AuditLogPanel';
+import OwnerDmGamesLab from '../../OwnerDmGamesLab';
 
 export default function OwnerPage({
   posts = [],
@@ -162,16 +163,20 @@ export default function OwnerPage({
       joinedAt: new Date().toISOString().split('T')[0]
     };
 
-    await db.collection('bma_users').doc(id).set(newUserObj);
-    setLastCreatedUser(newUserObj);
-    logAdminAudit({
-      action: 'CREATE_MEMBER_ID',
-      target: id,
-      detail: `ประเภท: ${idType === 'F' ? 'Follower' : 'Member'} | หมวดหมู่: ${newUserObj.memberTags.join(', ')}${hostMemberId ? ` | ผูกกับ ${hostMemberId}` : ''}`,
-      actor: currentUser
-    });
-    if (idType === 'M') setNewMId(getNextMId());
-    else setHostMemberId('');
+    try {
+      await db.collection('bma_users').doc(id).set(newUserObj);
+      setLastCreatedUser(newUserObj);
+      logAdminAudit({
+        action: 'CREATE_MEMBER_ID',
+        target: id,
+        detail: `ประเภท: ${idType === 'F' ? 'Follower' : 'Member'} | หมวดหมู่: ${newUserObj.memberTags.join(', ')}${hostMemberId ? ` | ผูกกับ ${hostMemberId}` : ''}`,
+        actor: currentUser
+      });
+      if (idType === 'M') setNewMId(getNextMId());
+      else setHostMemberId('');
+    } catch (err) {
+      alert(err?.message || 'ไม่สามารถออกรหัสใหม่ได้');
+    }
   };
 
   const filteredMembers = users.filter((u) => {
@@ -455,8 +460,12 @@ export default function OwnerPage({
                             type="button"
                             onClick={async () => {
                               if (!window.confirm(`ลบรหัส ${u.id} ทิ้ง?`)) return;
-                              await db.collection('bma_users').doc(u.id).delete();
-                              logAdminAudit({ action: 'DELETE_PENDING_ID', target: u.id, detail: 'ลบรหัสที่ยังไม่เปิดใช้งาน', actor: currentUser });
+                              try {
+                                await db.collection('bma_users').doc(u.id).delete();
+                                logAdminAudit({ action: 'DELETE_PENDING_ID', target: u.id, detail: 'ลบรหัสที่ยังไม่เปิดใช้งาน', actor: currentUser });
+                              } catch (err) {
+                                alert(err?.message || 'ไม่สามารถลบรหัสได้');
+                              }
                             }}
                             className="p-1 rounded bg-red-950/50 text-red-400 hover:bg-red-900"
                             title="ลบรหัสนี้"
@@ -579,14 +588,18 @@ export default function OwnerPage({
                         <button
                           type="button"
                           onClick={async () => {
-                            const nextRole = u.role === 'mod' ? 'member' : 'mod';
-                            await db.collection('bma_users').doc(u.id).update({ role: nextRole });
-                            logAdminAudit({
-                              action: 'CHANGE_MEMBER_ROLE',
-                              target: u.id,
-                              detail: `เปลี่ยนยศของ ${u.displayName} เป็น ${nextRole}`,
-                              actor: currentUser
-                            });
+                            try {
+                              const nextRole = u.role === 'mod' ? 'member' : 'mod';
+                              await db.collection('bma_users').doc(u.id).update({ role: nextRole });
+                              logAdminAudit({
+                                action: 'CHANGE_MEMBER_ROLE',
+                                target: u.id,
+                                detail: `เปลี่ยนยศของ ${u.displayName} เป็น ${nextRole}`,
+                                actor: currentUser
+                              });
+                            } catch (err) {
+                              alert(err?.message || 'ไม่สามารถเปลี่ยนยศสมาชิกได้');
+                            }
                           }}
                           className="btn-b py-1.5"
                         >
@@ -598,13 +611,17 @@ export default function OwnerPage({
                           type="button"
                           onClick={async () => {
                             if (!window.confirm(`ยืนยันการลบบัญชี ${u.id} (${u.displayName}) ออกจากระบบ?`)) return;
-                            await db.collection('bma_users').doc(u.id).delete();
-                            logAdminAudit({
-                              action: 'DELETE_MEMBER',
-                              target: u.id,
-                              detail: `ลบบัญชี ${u.displayName} (${u.id})`,
-                              actor: currentUser
-                            });
+                            try {
+                              await db.collection('bma_users').doc(u.id).delete();
+                              logAdminAudit({
+                                action: 'DELETE_MEMBER',
+                                target: u.id,
+                                detail: `ลบบัญชี ${u.displayName} (${u.id})`,
+                                actor: currentUser
+                              });
+                            } catch (err) {
+                              alert(err?.message || 'ไม่สามารถลบบัญชีสมาชิกได้');
+                            }
                           }}
                           className="px-2.5 py-1.5 rounded-xl bg-red-950/60 hover:bg-red-900 text-red-300 font-bold border border-red-900/50"
                         >
@@ -689,8 +706,12 @@ export default function OwnerPage({
                 <button
                   type="button"
                   onClick={async () => {
-                    const news = guestFeedbacks.filter((f) => f.status === 'new');
-                    await Promise.all(news.map((f) => db.collection('bma_guest_feedback').doc(f.id).update({ status: 'read' })));
+                    try {
+                      const news = guestFeedbacks.filter((f) => f.status === 'new');
+                      await Promise.all(news.map((f) => db.collection('bma_guest_feedback').doc(f.id).update({ status: 'read' })));
+                    } catch (err) {
+                      alert(err?.message || 'ไม่สามารถอัปเดตสถานะ Feedback ได้');
+                    }
                   }}
                   className="btn-b py-1.5 px-3 text-[11px] text-sky-200 border-sky-500/40 hover:bg-sky-600 hover:text-white"
                 >
@@ -757,22 +778,29 @@ export default function OwnerPage({
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           {stKey !== 'read' && (
-                            <button type="button" onClick={() => db.collection('bma_guest_feedback').doc(fb.id).update({ status: 'read' })} className="btn-d py-1 px-2.5 text-[10px] text-sky-300 hover:bg-sky-950">
+                            <button type="button" onClick={() => db.collection('bma_guest_feedback').doc(fb.id).update({ status: 'read' }).catch((err) => alert(err?.message || 'อัปเดตไม่สำเร็จ'))} className="btn-d py-1 px-2.5 text-[10px] text-sky-300 hover:bg-sky-950">
                               <i className="fas fa-eye mr-1"></i> อ่านแล้ว
                             </button>
                           )}
                           {stKey !== 'done' ? (
-                            <button type="button" onClick={() => db.collection('bma_guest_feedback').doc(fb.id).update({ status: 'done' })} className="btn-b py-1 px-2.5 text-[10px] bg-emerald-950/60 border-emerald-500/40 text-emerald-300 hover:bg-emerald-600 hover:text-white">
+                            <button type="button" onClick={() => db.collection('bma_guest_feedback').doc(fb.id).update({ status: 'done' }).catch((err) => alert(err?.message || 'อัปเดตไม่สำเร็จ'))} className="btn-b py-1 px-2.5 text-[10px] bg-emerald-950/60 border-emerald-500/40 text-emerald-300 hover:bg-emerald-600 hover:text-white">
                               <i className="fas fa-check mr-1"></i> เสร็จสิ้น
                             </button>
                           ) : (
-                            <button type="button" onClick={() => db.collection('bma_guest_feedback').doc(fb.id).update({ status: 'new' })} className="btn-d py-1 px-2.5 text-[10px] text-amber-300">
+                            <button type="button" onClick={() => db.collection('bma_guest_feedback').doc(fb.id).update({ status: 'new' }).catch((err) => alert(err?.message || 'อัปเดตไม่สำเร็จ'))} className="btn-d py-1 px-2.5 text-[10px] text-amber-300">
                               <i className="fas fa-undo mr-1"></i> เปิดใหม่
                             </button>
                           )}
                           <button
                             type="button"
-                            onClick={() => window.confirm('ยืนยันการลบข้อความ Feedback นี้?') && db.collection('bma_guest_feedback').doc(fb.id).delete()}
+                            onClick={async () => {
+                              if (!window.confirm('ยืนยันการลบข้อความ Feedback นี้?')) return;
+                              try {
+                                await db.collection('bma_guest_feedback').doc(fb.id).delete();
+                              } catch (err) {
+                                alert(err?.message || 'ไม่สามารถลบข้อความ Feedback ได้');
+                              }
+                            }}
                             className="px-2.5 py-1 rounded-xl bg-red-950/60 hover:bg-red-900 text-red-300 font-bold border border-red-900/50 text-[10px]"
                           >
                             <i className="fas fa-trash-alt"></i>
@@ -852,10 +880,11 @@ export default function OwnerPage({
             </div>
           </div>
 
-          <div className="card p-5 space-y-4 bg-[#0B1325] border-[#1E3A5F]">
+                    <div className="card p-5 space-y-4 bg-[#0B1325] border-[#1E3A5F]">
             <h3 className="text-sm font-bold text-sky-300 border-b border-[#1E3A5F] pb-2 flex items-center gap-2">
               <i className="fas fa-flask"></i> เครื่องมือทดสอบกิจกรรมเทศกาล (Owner Sandbox)
             </h3>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div className="p-4 rounded-xl bg-[#050811] border border-[#1E3A5F] space-y-3">
                 <div className="flex items-center justify-between gap-2">
@@ -895,6 +924,16 @@ export default function OwnerPage({
               </div>
             </div>
           </div>
+
+          <div className="card p-5 space-y-4 bg-[#0B1325] border-[#1E3A5F]">
+            <div className="flex items-center justify-between border-b border-[#1E3A5F] pb-2">
+              <h3 className="text-sm font-bold text-amber-300 flex items-center gap-2">
+                <i className="fas fa-robot"></i> DM Games Lab (Bot vs Bot &amp; Play Test)
+              </h3>
+              <span className="text-[10px] text-slate-400">ทดสอบบอตตอบโต้กัน และเล่นทดสอบกับบอต</span>
+            </div>
+            <OwnerDmGamesLab />
+          </div>
         </div>
       )}
 
@@ -921,14 +960,18 @@ export default function OwnerPage({
             <button
               type="button"
               onClick={async () => {
-                await db.collection('bma_users').doc(editTagU.id).update({ memberTag: editTagL[0], memberTags: editTagL });
-                logAdminAudit({
-                  action: 'UPDATE_MEMBER_TAGS',
-                  target: String(editTagU.id || '-'),
-                  detail: `อัปเดตหมวดหมู่ของ ${editTagU.displayName || editTagU.id} เป็น: ${editTagL.join(', ')}`,
-                  actor: currentUser
-                });
-                setEditTagU(null);
+                try {
+                  await db.collection('bma_users').doc(editTagU.id).update({ memberTag: editTagL[0], memberTags: editTagL });
+                  logAdminAudit({
+                    action: 'UPDATE_MEMBER_TAGS',
+                    target: String(editTagU.id || '-'),
+                    detail: `อัปเดตหมวดหมู่ของ ${editTagU.displayName || editTagU.id} เป็น: ${editTagL.join(', ')}`,
+                    actor: currentUser
+                  });
+                  setEditTagU(null);
+                } catch (err) {
+                  alert(err?.message || 'ไม่สามารถบันทึกหมวดหมู่ได้');
+                }
               }}
               className="w-full btn-w py-2.5 mt-2"
             >

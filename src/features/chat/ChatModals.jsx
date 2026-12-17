@@ -26,6 +26,7 @@ export default function ChatModals({
   const [chIcon, setChIcon] = useState('💬');
   const [chDesc, setChDesc] = useState('');
   const [linkInputUrl, setLinkInputUrl] = useState('');
+  const [busy, setBusy] = useState(false);
 
   const handleConfirmLink = () => {
     const clean = safeUrl(linkInputUrl);
@@ -55,7 +56,15 @@ export default function ChatModals({
                       {m.id !== activeGrp.createdBy && m.id !== currentUser?.id && (
                         <button
                           type="button"
-                          onClick={() => db.collection('bma_groups').doc(activeGrp.id).update({ members: (activeGrp.members || []).filter((id) => id !== m.id) })}
+                          onClick={async () => {
+                            try {
+                              await db.collection('bma_groups').doc(activeGrp.id).update({
+                                members: (activeGrp.members || []).filter((id) => id !== m.id)
+                              });
+                            } catch (err) {
+                              alert(err?.message || 'ไม่สามารถลบสมาชิกออกจากกลุ่มได้');
+                            }
+                          }}
                           className="text-red-400 font-bold bg-red-950/50 px-2 py-1 rounded hover:bg-red-900 transition-colors"
                         >
                           ลบออก
@@ -74,7 +83,15 @@ export default function ChatModals({
                     <div className="flex items-center gap-2"><Avatar user={m} size="xs" /><span>{m.displayName} ({m.id})</span></div>
                     <button
                       type="button"
-                      onClick={() => db.collection('bma_groups').doc(activeGrp.id).update({ members: Array.from(new Set([...(activeGrp.members || []), m.id])) })}
+                      onClick={async () => {
+                        try {
+                          await db.collection('bma_groups').doc(activeGrp.id).update({
+                            members: Array.from(new Set([...(activeGrp.members || []), m.id]))
+                          });
+                        } catch (err) {
+                          alert(err?.message || 'ไม่สามารถเพิ่มสมาชิกเข้ากลุ่มได้');
+                        }
+                      }}
                       className="btn-w py-1 text-[10px] hover:scale-105 transition-transform"
                     >
                       + ดึงเข้ากลุ่ม
@@ -93,21 +110,29 @@ export default function ChatModals({
           <form
             onSubmit={async (e) => {
               e.preventDefault();
+              if (busy) return;
               if (!grpName.trim() || grpMems.length === 0) return alert('กรุณาตั้งชื่อกลุ่มและเลือกสมาชิกอย่างน้อย 1 คน');
-              const id = 'grp-' + Date.now();
-              await db.collection('bma_groups').doc(id).set({
-                id,
-                name: grpName.trim(),
-                members: [currentUser.id, ...grpMems],
-                createdBy: currentUser.id,
-                isArchived: false,
-                timestamp: Date.now(),
-                serverCreatedAt: svrTs()
-              });
-              setCGrpOpen(false);
-              setGrpName('');
-              setGrpMems([]);
-              setActiveRoom({ type: 'group', id });
+              setBusy(true);
+              try {
+                const id = 'grp-' + Date.now();
+                await db.collection('bma_groups').doc(id).set({
+                  id,
+                  name: grpName.trim(),
+                  members: [currentUser.id, ...grpMems],
+                  createdBy: currentUser.id,
+                  isArchived: false,
+                  timestamp: Date.now(),
+                  serverCreatedAt: svrTs()
+                });
+                setCGrpOpen(false);
+                setGrpName('');
+                setGrpMems([]);
+                setActiveRoom({ type: 'group', id });
+              } catch (err) {
+                alert(err?.message || 'ไม่สามารถสร้างกลุ่มแชตได้');
+              } finally {
+                setBusy(false);
+              }
             }}
             className="space-y-3 text-xs"
           >
@@ -128,7 +153,7 @@ export default function ChatModals({
                 </label>
               ))}
             </div>
-            <button type="submit" className="w-full btn-w py-2">สร้างกลุ่มแชต</button>
+            <button type="submit" disabled={busy} className="w-full btn-w py-2 disabled:opacity-50">{busy ? 'กำลังสร้าง...' : 'สร้างกลุ่มแชต'}</button>
           </form>
         </Modal>
       )}
@@ -139,24 +164,31 @@ export default function ChatModals({
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              if (!chName.trim()) return;
-              const id = 'ch-' + Date.now();
-              await db.collection('bma_channels').doc(id).set({
-                id,
-                name: chName.trim().replace(/\s+/g, '-').toLowerCase(),
-                icon: chIcon,
-                desc: chDesc.trim(),
-                createdBy: currentUser.id,
-                isProtected: false,
-                isSystemReadOnly: false,
-                timestamp: Date.now(),
-                serverCreatedAt: svrTs()
-              });
-              setCChOpen(false);
-              setChName('');
-              setChIcon('💬');
-              setChDesc('');
-              setActiveRoom({ type: 'channel', id });
+              if (busy || !chName.trim()) return;
+              setBusy(true);
+              try {
+                const id = 'ch-' + Date.now();
+                await db.collection('bma_channels').doc(id).set({
+                  id,
+                  name: chName.trim().replace(/\s+/g, '-').toLowerCase(),
+                  icon: chIcon,
+                  desc: chDesc.trim(),
+                  createdBy: currentUser.id,
+                  isProtected: false,
+                  isSystemReadOnly: false,
+                  timestamp: Date.now(),
+                  serverCreatedAt: svrTs()
+                });
+                setCChOpen(false);
+                setChName('');
+                setChIcon('💬');
+                setChDesc('');
+                setActiveRoom({ type: 'channel', id });
+              } catch (err) {
+                alert(err?.message || 'ไม่สามารถสร้างห้องแชตได้');
+              } finally {
+                setBusy(false);
+              }
             }}
             className="space-y-3 text-xs"
           >
@@ -165,7 +197,7 @@ export default function ChatModals({
               <input type="text" value={chName} onChange={(e) => setChName(e.target.value)} placeholder="ชื่อห้องแชต (เช่น general-talk)..." className="flex-1 inp font-mono" required />
             </div>
             <input type="text" value={chDesc} onChange={(e) => setChDesc(e.target.value)} placeholder="คำอธิบายห้องแชตสั้น ๆ ..." className="w-full inp" />
-            <button type="submit" className="w-full btn-w py-2">สร้างห้องแชต</button>
+            <button type="submit" disabled={busy} className="w-full btn-w py-2 disabled:opacity-50">{busy ? 'กำลังสร้าง...' : 'สร้างห้องแชต'}</button>
           </form>
         </Modal>
       )}
@@ -181,21 +213,29 @@ export default function ChatModals({
               <button type="button" onClick={() => setDelTgt(null)} className="flex-1 btn-d py-2">ยกเลิก</button>
               <button
                 type="button"
+                disabled={busy}
                 onClick={async () => {
-                  const col = delTgt.roomType === 'channel' ? 'bma_channels' : 'bma_groups';
-                  await db.collection(col).doc(delTgt.id).delete();
-                  logAdminAudit({
-                    action: 'DELETE_CHAT_ROOM',
-                    target: String(delTgt.id || '-'),
-                    detail: `ลบ${delTgt.roomType === 'channel' ? 'ห้องแชตรวม' : 'กลุ่มแชต'}: ${delTgt.name || delTgt.id}`,
-                    actor: currentUser
-                  });
-                  if (activeRoom.id === delTgt.id) setActiveRoom({ type: 'channel', id: 'global-lobby' });
-                  setDelTgt(null);
+                  setBusy(true);
+                  try {
+                    const col = delTgt.roomType === 'channel' ? 'bma_channels' : 'bma_groups';
+                    await db.collection(col).doc(delTgt.id).delete();
+                    logAdminAudit({
+                      action: 'DELETE_CHAT_ROOM',
+                      target: String(delTgt.id || '-'),
+                      detail: `ลบ${delTgt.roomType === 'channel' ? 'ห้องแชตรวม' : 'กลุ่มแชต'}: ${delTgt.name || delTgt.id}`,
+                      actor: currentUser
+                    });
+                    if (activeRoom.id === delTgt.id) setActiveRoom({ type: 'channel', id: 'global-lobby' });
+                    setDelTgt(null);
+                  } catch (err) {
+                    alert(err?.message || 'ไม่สามารถลบห้องได้');
+                  } finally {
+                    setBusy(false);
+                  }
                 }}
-                className="flex-1 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold"
+                className="flex-1 py-2 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white font-bold"
               >
-                ยืนยันลบ
+                {busy ? 'กำลังลบ...' : 'ยืนยันลบ'}
               </button>
             </div>
           </div>
@@ -211,22 +251,26 @@ export default function ChatModals({
                 type="button"
                 key={c.id}
                 onClick={async () => {
-                  const now = Date.now();
-                  const id = 'msg-' + now;
-                  await db.collection('bma_messages').doc(id).set({
-                    id,
-                    roomKey: c.id,
-                    senderId: currentUser.id,
-                    text: fwdMsg.mediaItem ? '↪️ [ส่งต่อไฟล์]' : '↪️ ' + fwdMsg.message.text,
-                    attachments: fwdMsg.mediaItem ? [fwdMsg.mediaItem] : (fwdMsg.message.attachments || []),
-                    likes: [],
-                    readBy: [currentUser.id],
-                    time: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
-                    timestamp: now,
-                    serverCreatedAt: svrTs()
-                  });
-                  setFwdMsg(null);
-                  setActiveRoom({ type: 'channel', id: c.id });
+                  try {
+                    const now = Date.now();
+                    const id = 'msg-' + now;
+                    await db.collection('bma_messages').doc(id).set({
+                      id,
+                      roomKey: c.id,
+                      senderId: currentUser.id,
+                      text: fwdMsg.mediaItem ? '↪️ [ส่งต่อไฟล์]' : '↪️ ' + (fwdMsg.message.text || ''),
+                      attachments: fwdMsg.mediaItem ? [fwdMsg.mediaItem] : (fwdMsg.message.attachments || []),
+                      likes: [],
+                      readBy: [currentUser.id],
+                      time: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+                      timestamp: now,
+                      serverCreatedAt: svrTs()
+                    });
+                    setFwdMsg(null);
+                    setActiveRoom({ type: 'channel', id: c.id });
+                  } catch (err) {
+                    alert(err?.message || 'ไม่สามารถส่งต่อข้อความได้');
+                  }
                 }}
                 className="w-full flex justify-between p-2 rounded-xl bg-[#050811] border border-[#1E3A5F] hover:bg-[#0F2547]"
               >
@@ -239,23 +283,27 @@ export default function ChatModals({
                 type="button"
                 key={m.id}
                 onClick={async () => {
-                  const now = Date.now();
-                  const id = 'msg-' + now;
-                  await db.collection('bma_messages').doc(id).set({
-                    id,
-                    roomKey: dmKey(currentUser.id, m.id),
-                    senderId: currentUser.id,
-                    receiverId: m.id,
-                    text: fwdMsg.mediaItem ? '↪️ [ส่งต่อไฟล์]' : '↪️ ' + fwdMsg.message.text,
-                    attachments: fwdMsg.mediaItem ? [fwdMsg.mediaItem] : (fwdMsg.message.attachments || []),
-                    likes: [],
-                    readBy: [currentUser.id],
-                    time: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
-                    timestamp: now,
-                    serverCreatedAt: svrTs()
-                  });
-                  setFwdMsg(null);
-                  setActiveRoom({ type: 'dm', id: m.id });
+                  try {
+                    const now = Date.now();
+                    const id = 'msg-' + now;
+                    await db.collection('bma_messages').doc(id).set({
+                      id,
+                      roomKey: dmKey(currentUser.id, m.id),
+                      senderId: currentUser.id,
+                      receiverId: m.id,
+                      text: fwdMsg.mediaItem ? '↪️ [ส่งต่อไฟล์]' : '↪️ ' + (fwdMsg.message.text || ''),
+                      attachments: fwdMsg.mediaItem ? [fwdMsg.mediaItem] : (fwdMsg.message.attachments || []),
+                      likes: [],
+                      readBy: [currentUser.id],
+                      time: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+                      timestamp: now,
+                      serverCreatedAt: svrTs()
+                    });
+                    setFwdMsg(null);
+                    setActiveRoom({ type: 'dm', id: m.id });
+                  } catch (err) {
+                    alert(err?.message || 'ไม่สามารถส่งต่อข้อความได้');
+                  }
                 }}
                 className="w-full flex justify-between p-2 rounded-xl bg-[#050811] border border-[#1E3A5F] hover:bg-[#0F2547]"
               >

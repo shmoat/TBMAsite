@@ -52,6 +52,7 @@ export default function ChatPage({
   const [chatAtts, setChatAtts] = useState([]);
   const [cUrlOpen, setCUrlOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [isSending, setIsSending] = useState(false);
   const [editMsg, setEditMsg] = useState(null);
   const [repMsg, setRepMsg] = useState(null);
   const [fwdMsg, setFwdMsg] = useState(null);
@@ -97,6 +98,17 @@ export default function ChatPage({
   const roomMsgs = chatMessages.filter(
     (m) => m.roomKey === roomKey && m.roomKey !== 'global-discjam'
   );
+  const normalizedSearch = chatSearch.trim().toLowerCase();
+  const filteredRoomMsgs = normalizedSearch
+    ? roomMsgs.filter((m) => {
+        if (m.isDeleted) return false;
+        const txt = (m.text || '').toLowerCase();
+        const senderName = (getAuthor(m.senderId)?.displayName || '').toLowerCase();
+        const attMatch = (m.attachments || []).some((a) => (a.name || '').toLowerCase().includes(normalizedSearch));
+        return txt.includes(normalizedSearch) || senderName.includes(normalizedSearch) || attMatch;
+      })
+    : roomMsgs;
+
   const roomTypers = typingStatuses.filter((t) => t.roomKey === roomKey && t.userId !== currentUser?.id);
   const pinnedMsg = roomMsgs.find((m) => m.isPinned) || null;
 
@@ -108,7 +120,10 @@ export default function ChatPage({
     )
   );
 
-  useEffect(() => { setVisibleChatLimit(50); }, [roomKey]);
+  useEffect(() => {
+    setVisibleChatLimit(50);
+    setChatSearch('');
+  }, [roomKey]);
 
   const triggerChatSnowBurst = useCallback(() => {
     setChatSnowBurst(true);
@@ -151,14 +166,14 @@ export default function ChatPage({
       });
   }, [roomMsgs.length, roomKey, currentUser]);
 
-  // เลื่อนลงล่างสุดเมื่อเปลี่ยนห้องหรือมีข้อความใหม่
+  // เลื่อนลงล่างสุดเมื่อเปลี่ยนห้องหรือมีข้อความใหม่ (เฉพาะตอนไม่ได้ค้นหา)
   useEffect(() => {
-    if (chatBoxRef.current) {
+    if (!normalizedSearch && chatBoxRef.current) {
       setTimeout(() => {
         if (chatBoxRef.current) chatBoxRef.current.scrollTop = chatBoxRef.current.scrollHeight;
       }, 100);
     }
-  }, [roomKey, roomMsgs.length]);
+  }, [roomKey, roomMsgs.length, normalizedSearch]);
 
   const setTyping = (isTyping) => {
     if (!currentUser) return;
@@ -219,21 +234,33 @@ export default function ChatPage({
 
   const handleSendChat = async (e) => {
     if (e?.preventDefault) e.preventDefault();
-    if (!chatIn.trim() || !currentUser || isSending) return;
+    if (!currentUser || isSending || uploading) return;
+    if (activeCh?.isSystemReadOnly || activeGrp?.isArchived) return;
+
     updateActivity?.();
+
     if (editMsg) {
       const t = chatIn.trim();
       const id = editMsg.id;
       if (!t) return;
-      setEditMsg(null);
-      setChatIn('');
-      setTyping(false);
-      return db.collection('bma_messages').doc(id).update({ text: t, isEdited: true });
+      setIsSending(true);
+      try {
+        await db.collection('bma_messages').doc(id).update({ text: t, isEdited: true });
+        setEditMsg(null);
+        setChatIn('');
+        setTyping(false);
+      } catch (err) {
+        alert(err?.message || 'ไม่สามารถแก้ไขข้อความได้');
+      } finally {
+        setIsSending(false);
+      }
+      return;
     }
+
     const text = chatIn.trim();
     const atts = [...chatAtts];
     const rep = repMsg;
-    if ((!text && !atts.length) || activeCh?.isSystemReadOnly || activeGrp?.isArchived) return;
+    if (!text && !atts.length) return;
 
     let finalText = text;
     if (isHalloween && finalText.length > 0 && Math.random() < 0.15) {
@@ -243,50 +270,57 @@ export default function ChatPage({
     if (XMAS_CHAT_REGEX.test(finalText)) triggerChatSnowBurst();
     if (LOY_CHAT_REGEX.test(finalText)) triggerChatLoyBurst();
 
-    setChatIn('');
-    setChatAtts([]);
-    setRepMsg(null);
-    setMentOpen(false);
-    setTyping(false);
-
+    const wasSilent = isSilentMsg;
     const now = Date.now();
     const id = 'msg-' + now + '-' + Math.random().toString(36).slice(2, 5);
     const dStr = new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' });
     const fullTime = `${dStr} ${new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}`;
-    const wasSilent = isSilentMsg;
-    setIsSilentMsg(false);
 
-    await db.collection('bma_messages').doc(id).set({
-      id,
-      roomKey,
-      senderId: currentUser.id,
-      receiverId: activeRoom.type === 'dm' ? activeRoom.id : null,
-      text: finalText,
-      attachments: atts,
-      likes: [],
-      replyTo: rep ? { id: rep.id, senderName: getAuthor(rep.senderId).displayName, text: rep.text || '[ไฟล์แนบ]' } : null,
-      readBy: [currentUser.id],
-      isEdited: false,
-      isDeleted: false,
-      isSystemPostAlert: false,
-      isSilent: wasSilent,
-      time: fullTime,
-      timestamp: now,
-      serverCreatedAt: svrTs()
-    });
+    setIsSending(true);
+    try {
+      await db.collection('bma_messages').doc(id).set({
+        id,
+        roomKey,
+        senderId: currentUser.id,
+        receiverId: activeRoom.type === 'dm' ? activeRoom.id : null,
+        text: finalText,
+        attachments: atts,
+        likes: [],
+        replyTo: rep ? { id: rep.id, senderName: getAuthor(rep.senderId).displayName, text: rep.text || '[ไฟล์แนบ]' } : null,
+        readBy: [currentUser.id],
+        isEdited: false,
+        isDeleted: false,
+        isSystemPostAlert: false,
+        isSilent: wasSilent,
+        time: fullTime,
+        timestamp: now,
+        serverCreatedAt: svrTs()
+      });
 
-    if (!wasSilent && sendNotif) {
-      if (activeRoom.type === 'dm') {
-        await sendNotif({ recipientId: activeRoom.id, actorId: currentUser.id, category: 'messages', subType: 'dm_chat', title: '💬 ข้อความส่วนตัวจาก ' + currentUser.displayName, body: text || '[ไฟล์แนบ]', targetView: 'chat', targetRoomType: 'dm', targetRoomId: currentUser.id });
-      } else if (activeRoom.type === 'group' && activeGrp) {
-        for (const mId of activeGrp.members || []) {
-          if (mId !== currentUser.id) {
-            await sendNotif({ recipientId: mId, actorId: currentUser.id, category: 'messages', subType: 'group_chat', title: '👥 ข้อความในกลุ่ม ' + activeGrp.name, body: currentUser.displayName + ': ' + (text || '[ไฟล์แนบ]'), targetView: 'chat', targetRoomType: 'group', targetRoomId: activeGrp.id });
+      setChatIn('');
+      setChatAtts([]);
+      setRepMsg(null);
+      setMentOpen(false);
+      setIsSilentMsg(false);
+      setTyping(false);
+
+      if (!wasSilent && sendNotif) {
+        if (activeRoom.type === 'dm') {
+          await sendNotif({ recipientId: activeRoom.id, actorId: currentUser.id, category: 'messages', subType: 'dm_chat', title: '💬 ข้อความส่วนตัวจาก ' + currentUser.displayName, body: text || '[ไฟล์แนบ]', targetView: 'chat', targetRoomType: 'dm', targetRoomId: currentUser.id });
+        } else if (activeRoom.type === 'group' && activeGrp) {
+          for (const mId of activeGrp.members || []) {
+            if (mId !== currentUser.id) {
+              await sendNotif({ recipientId: mId, actorId: currentUser.id, category: 'messages', subType: 'group_chat', title: '👥 ข้อความในกลุ่ม ' + activeGrp.name, body: currentUser.displayName + ': ' + (text || '[ไฟล์แนบ]'), targetView: 'chat', targetRoomType: 'group', targetRoomId: activeGrp.id });
+            }
           }
+        } else if (activeCh) {
+          await sendNotif({ recipientId: 'ALL', actorId: currentUser.id, category: 'messages', subType: 'global_chat', title: '🌐 ข้อความใน #' + activeCh.name, body: currentUser.displayName + ': ' + (text || '[ไฟล์แนบ]'), targetView: 'chat', targetRoomType: 'channel', targetRoomId: activeCh.id });
         }
-      } else if (activeCh) {
-        await sendNotif({ recipientId: 'ALL', actorId: currentUser.id, category: 'messages', subType: 'global_chat', title: '🌐 ข้อความใน #' + activeCh.name, body: currentUser.displayName + ': ' + (text || '[ไฟล์แนบ]'), targetView: 'chat', targetRoomType: 'channel', targetRoomId: activeCh.id });
       }
+    } catch (err) {
+      alert(err?.message || 'ไม่สามารถส่งข้อความได้');
+    } finally {
+      setIsSending(false);
     }
   };
 
@@ -299,7 +333,11 @@ export default function ChatPage({
       : [...arr, currentUser.id];
     if (updated.length > 0) nextReacts[emoji] = updated;
     else delete nextReacts[emoji];
-    await db.collection('bma_messages').doc(msg.id).update({ reactions: nextReacts }).catch(() => {});
+    try {
+      await db.collection('bma_messages').doc(msg.id).update({ reactions: nextReacts });
+    } catch (err) {
+      alert(err?.message || 'ไม่สามารถอัปเดตรีแอคชันได้');
+    }
   };
 
   const downloadAttachment = async (att) => {
@@ -320,15 +358,19 @@ export default function ChatPage({
 
   const updateEventRSVP = async (eventId, status) => {
     if (!currentUser) return alert('กรุณาเข้าสู่ระบบก่อน');
-    const doc = await db.collection('bma_events').doc(eventId).get();
-    if (!doc.exists) return alert('ไม่พบกิจกรรมนี้ (อาจถูกลบหรือยกเลิกไปแล้ว)');
-    const ev = doc.data();
-    const going = (ev.going || []).filter((id) => id !== currentUser.id);
-    const maybe = (ev.maybe || []).filter((id) => id !== currentUser.id);
-    if (status === 'going') going.push(currentUser.id);
-    if (status === 'maybe') maybe.push(currentUser.id);
-    await db.collection('bma_events').doc(eventId).update({ going, maybe });
-    alert(status === 'decline' ? 'ปฏิเสธคำเชิญเรียบร้อย' : 'ตอบรับคำเชิญเรียบร้อยแล้ว!');
+    try {
+      const doc = await db.collection('bma_events').doc(eventId).get();
+      if (!doc.exists) return alert('ไม่พบกิจกรรมนี้ (อาจถูกลบหรือยกเลิกไปแล้ว)');
+      const ev = doc.data();
+      const going = (ev.going || []).filter((id) => id !== currentUser.id);
+      const maybe = (ev.maybe || []).filter((id) => id !== currentUser.id);
+      if (status === 'going') going.push(currentUser.id);
+      if (status === 'maybe') maybe.push(currentUser.id);
+      await db.collection('bma_events').doc(eventId).update({ going, maybe });
+      alert(status === 'decline' ? 'ปฏิเสธคำเชิญเรียบร้อย' : 'ตอบรับคำเชิญเรียบร้อยแล้ว!');
+    } catch (err) {
+      alert(err?.message || 'ไม่สามารถบันทึกคำตอบรับได้');
+    }
   };
 
   const openChatMsgMenu = (e, msg, mediaItem = null) => {
@@ -373,9 +415,13 @@ export default function ChatPage({
           label: 'ปักหมุดข้อความในห้องนี้',
           accent: true,
           onClick: async () => {
-            const prevPins = roomMsgs.filter((m) => m.isPinned);
-            for (const pm of prevPins) await db.collection('bma_messages').doc(pm.id).update({ isPinned: false });
-            await db.collection('bma_messages').doc(msg.id).update({ isPinned: true });
+            try {
+              const prevPins = roomMsgs.filter((m) => m.isPinned);
+              for (const pm of prevPins) await db.collection('bma_messages').doc(pm.id).update({ isPinned: false });
+              await db.collection('bma_messages').doc(msg.id).update({ isPinned: true });
+            } catch (err) {
+              alert(err?.message || 'ไม่สามารถปักหมุดข้อความได้');
+            }
           }
         });
       } else {
@@ -383,7 +429,13 @@ export default function ChatPage({
           icon: 'fas fa-thumbtack',
           label: 'เลิกปักหมุดข้อความ',
           danger: true,
-          onClick: () => db.collection('bma_messages').doc(msg.id).update({ isPinned: false })
+          onClick: async () => {
+            try {
+              await db.collection('bma_messages').doc(msg.id).update({ isPinned: false });
+            } catch (err) {
+              alert(err?.message || 'ไม่สามารถเลิกปักหมุดได้');
+            }
+          }
         });
       }
     }
@@ -397,7 +449,13 @@ export default function ChatPage({
         icon: 'fas fa-ban',
         label: 'ยกเลิกข้อความ',
         danger: true,
-        onClick: () => db.collection('bma_messages').doc(msg.id).update({ isDeleted: true, text: '', attachments: [], reactions: {} })
+        onClick: async () => {
+          try {
+            await db.collection('bma_messages').doc(msg.id).update({ isDeleted: true, text: '', attachments: [], reactions: {} });
+          } catch (err) {
+            alert(err?.message || 'ไม่สามารถยกเลิกข้อความได้');
+          }
+        }
       });
     }
 
@@ -443,7 +501,7 @@ export default function ChatPage({
         items.push({
           icon: roomObj.isArchived ? 'fas fa-unlock' : 'fas fa-box',
           label: roomObj.isArchived ? 'เปิดใช้งานกลุ่มอีกครั้ง' : 'Archive กลุ่มนี้',
-          onClick: () => db.collection('bma_groups').doc(roomObj.id).update({ isArchived: !roomObj.isArchived })
+          onClick: () => db.collection('bma_groups').doc(roomObj.id).update({ isArchived: !roomObj.isArchived }).catch((err) => alert(err?.message || 'อัปเดตสถานะกลุ่มไม่สำเร็จ'))
         });
         items.push({
           icon: 'fas fa-trash-alt',
@@ -498,7 +556,7 @@ export default function ChatPage({
 
   if (dmSortType === 'alpha') {
     conversedDms.sort((a, b) => a.displayName.localeCompare(b.displayName, 'th'));
-  } else {
+  } else if (currentUser) {
     conversedDms.sort((a, b) => {
       const aMsgs = chatMessages.filter((msg) => msg.roomKey === dmKey(currentUser.id, a.id));
       const bMsgs = chatMessages.filter((msg) => msg.roomKey === dmKey(currentUser.id, b.id));
@@ -507,6 +565,10 @@ export default function ChatPage({
       return bLast - aLast;
     });
   }
+
+  const displayedMsgs = normalizedSearch
+    ? filteredRoomMsgs
+    : filteredRoomMsgs.slice(Math.max(0, filteredRoomMsgs.length - visibleChatLimit));
 
   return (
     <div className="flex-1 flex overflow-hidden min-h-0 relative">
@@ -669,7 +731,7 @@ export default function ChatPage({
                 className="bg-[#050811] border border-[#1E3A5F] rounded-full py-1.5 pl-8 pr-7 text-xs text-sky-200 outline-none focus:border-sky-500 w-32 md:w-48 transition-all"
               />
               {chatSearch && (
-                <button type="button" onClick={() => setChatSearch('')} className="absolute right-2 text-slate-500 hover:text-red-400">
+                <button type="button" onClick={() => setChatSearch('')} className="absolute right-2 text-slate-500 hover:text-red-400" title="ล้างคำค้นหา">
                   <i className="fas fa-times-circle"></i>
                 </button>
               )}
@@ -703,7 +765,12 @@ export default function ChatPage({
               )}
               {activeRoom.type === 'group' && activeGrp && currentUser?.id === activeGrp.createdBy && (
                 <>
-                  <button type="button" onClick={() => db.collection('bma_groups').doc(activeGrp.id).update({ isArchived: !activeGrp.isArchived })} className="btn-b text-[10px] px-2 shadow-sm flex items-center gap-1" title="Archive กลุ่ม">
+                  <button
+                    type="button"
+                    onClick={() => db.collection('bma_groups').doc(activeGrp.id).update({ isArchived: !activeGrp.isArchived }).catch((err) => alert(err?.message || 'อัปเดตสถานะกลุ่มไม่สำเร็จ'))}
+                    className="btn-b text-[10px] px-2 shadow-sm flex items-center gap-1"
+                    title="Archive กลุ่ม"
+                  >
                     <i className={`fas ${activeGrp.isArchived ? 'fa-unlock' : 'fa-box'}`}></i> {activeGrp.isArchived ? 'เปิด' : 'Archive'}
                   </button>
                   <button type="button" onClick={() => setDelTgt({ roomType: 'group', id: activeGrp.id, name: activeGrp.name })} className="w-8 h-8 rounded-full bg-red-950/80 border border-red-900 text-red-400 hover:bg-red-600 hover:text-white transition flex items-center justify-center shrink-0 shadow-sm" title="ลบกลุ่มนี้">
@@ -719,6 +786,19 @@ export default function ChatPage({
             </button>
           </div>
         </div>
+
+        {/* Search Filter Banner */}
+        {normalizedSearch && (
+          <div className="bg-sky-950/50 border-b border-sky-500/40 px-4 py-1.5 flex items-center justify-between text-[11px] text-sky-200 shrink-0">
+            <span>
+              <i className="fas fa-filter mr-1.5 text-sky-400"></i>
+              ผลการค้นหา "<strong>{chatSearch.trim()}</strong>" พบ <strong>{filteredRoomMsgs.length}</strong> รายการ
+            </span>
+            <button type="button" onClick={() => setChatSearch('')} className="text-sky-300 hover:text-white underline font-bold">
+              แสดงทั้งหมด
+            </button>
+          </div>
+        )}
 
         {/* ช่องเสียบแถบห้องเสียง / เวที 5 คน (อนาคต) */}
         {voiceStageSlot}
@@ -738,7 +818,10 @@ export default function ChatPage({
             {canPinInActiveRoom && (
               <button
                 type="button"
-                onClick={(e) => { e.stopPropagation(); db.collection('bma_messages').doc(pinnedMsg.id).update({ isPinned: false }); }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  db.collection('bma_messages').doc(pinnedMsg.id).update({ isPinned: false }).catch((err) => alert(err?.message || 'ไม่สามารถเลิกปักหมุดได้'));
+                }}
                 className="text-slate-500 hover:text-red-400 w-8 h-8 rounded-full hover:bg-black/20 flex items-center justify-center transition-colors"
                 title="เลิกปักหมุด"
               >
@@ -751,16 +834,26 @@ export default function ChatPage({
         {/* Messages Feed */}
         <div
           ref={chatBoxRef}
-          onScroll={(e) => { if (e.target.scrollTop < 100 && visibleChatLimit < roomMsgs.length) setVisibleChatLimit((v) => v + 50); }}
+          onScroll={(e) => {
+            if (!normalizedSearch && e.target.scrollTop < 100 && visibleChatLimit < filteredRoomMsgs.length) {
+              setVisibleChatLimit((v) => v + 50);
+            }
+          }}
           className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4 custom-scrollbar bg-gradient-to-b from-[#050811] to-[#030509]"
         >
-          {visibleChatLimit < roomMsgs.length && (
+          {!normalizedSearch && visibleChatLimit < filteredRoomMsgs.length && (
             <div className="text-center py-2 text-[10px] text-sky-400 font-bold animate-pulse bg-sky-950/20 rounded-full w-max mx-auto px-4 border border-sky-900/50">
               ⏳ กำลังโหลดข้อความเก่า...
             </div>
           )}
 
-          {roomMsgs.slice(Math.max(0, roomMsgs.length - visibleChatLimit)).map((msg) => {
+          {normalizedSearch && displayedMsgs.length === 0 && (
+            <div className="text-center py-12 text-slate-500 text-xs">
+              ไม่พบข้อความที่ตรงกับ "<strong>{chatSearch.trim()}</strong>" ในห้องนี้
+            </div>
+          )}
+
+          {displayedMsgs.map((msg) => {
             const tStr = getTimeStr(msg);
 
             if (msg.isSystemPostAlert) {
@@ -972,7 +1065,7 @@ export default function ChatPage({
                 key={msg.id}
                 onContextMenu={(e) => openChatMsgMenu(e, msg, null)}
                 {...longPressProps((ev) => openChatMsgMenu(ev, msg, null))}
-                className={`flex items-end gap-2.5 group/msg ${isMe ? 'msg-right self-end flex-row-reverse' : 'msg-left self-start'} ${chatSearch && (msg.text || '').toLowerCase().includes(chatSearch.toLowerCase()) ? 'ring-2 ring-amber-500/50 rounded-2xl p-1 bg-amber-900/10' : ''}`}
+                className={`flex items-end gap-2.5 group/msg ${isMe ? 'msg-right self-end flex-row-reverse' : 'msg-left self-start'} ${normalizedSearch && (msg.text || '').toLowerCase().includes(normalizedSearch) ? 'ring-2 ring-amber-500/50 rounded-2xl p-1 bg-amber-900/10' : ''}`}
               >
                 <div onClick={() => openMemberProfile(s)} className="cursor-pointer shrink-0 mb-1 z-10">
                   <Avatar user={s} size="sm" showStatus={!isMe} />
@@ -1058,11 +1151,14 @@ export default function ChatPage({
                         likes={msg.likes}
                         currentUser={currentUser}
                         getAuthor={getAuthor}
-                        onLike={() => db.collection('bma_messages').doc(msg.id).update({
-                          likes: (msg.likes || []).includes(currentUser?.id)
-                            ? msg.likes.filter((i) => i !== currentUser.id)
-                            : [...(msg.likes || []), currentUser.id]
-                        })}
+                        onLike={() => {
+                          if (!currentUser) return;
+                          db.collection('bma_messages').doc(msg.id).update({
+                            likes: (msg.likes || []).includes(currentUser.id)
+                              ? msg.likes.filter((i) => i !== currentUser.id)
+                              : [...(msg.likes || []), currentUser.id]
+                          }).catch((err) => alert(err?.message || 'ไม่สามารถกดถูกใจได้'));
+                        }}
                       />
                       {!(msg.roomKey === 'happy-birthday-dear' && msg.targetUserId && Date.now() - msg.timestamp > 86400000) && (
                         <button type="button" onClick={() => setRepMsg(msg)} className="px-2 py-0.5 rounded-full bg-[#0B1325] border border-[#1E3A5F] text-[9px] hover:bg-[#0F2547] text-slate-300 transition-colors">
@@ -1155,6 +1251,7 @@ export default function ChatPage({
                         onChange={async (e) => {
                           const fl = Array.from(e.target.files || []);
                           e.target.value = '';
+                          if (!fl.length) return;
                           setUploading(true);
                           for (const f of fl) {
                             try { const a = await uploadChunked(f); setChatAtts((p) => [...p, a]); } catch (err) { alert(err.message); }
@@ -1189,21 +1286,26 @@ export default function ChatPage({
                                 type="button"
                                 onClick={async (e) => {
                                   e.stopPropagation();
-                                  setCGameOpen(false);
-                                  setCUrlOpen(false);
-                                  const gid = 'cg-' + Date.now();
-                                  const realId = g.id.split('_')[0];
-                                  const timerSetting = g.id.includes('_') ? parseInt(g.id.split('_')[1], 10) * 60 : null;
-                                  await db.collection('bma_chat_games').doc(gid).set({
-                                    id: gid, type: realId, name: g.n, players: [currentUser.id], status: 'waiting', gameState: {}, timerSetting, rematch: [], timestamp: Date.now()
-                                  });
-                                  const mid = 'msg-' + Date.now();
-                                  await db.collection('bma_messages').doc(mid).set({
-                                    id: mid, roomKey, senderId: currentUser.id, receiverId: activeRoom.type === 'dm' ? activeRoom.id : null,
-                                    text: 'ชวนเล่นเกม ' + g.n, isGameInvite: true, gameId: gid, gameType: realId, gameName: g.n,
-                                    readBy: [currentUser.id], isDeleted: false, time: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }), timestamp: Date.now(), serverCreatedAt: svrTs()
-                                  });
-                                  setActiveChatGameId(gid);
+                                  if (!currentUser) return alert('กรุณาเข้าสู่ระบบก่อน');
+                                  try {
+                                    setCGameOpen(false);
+                                    setCUrlOpen(false);
+                                    const gid = 'cg-' + Date.now();
+                                    const realId = g.id.split('_')[0];
+                                    const timerSetting = g.id.includes('_') ? parseInt(g.id.split('_')[1], 10) * 60 : null;
+                                    await db.collection('bma_chat_games').doc(gid).set({
+                                      id: gid, type: realId, name: g.n, players: [currentUser.id], status: 'waiting', gameState: {}, timerSetting, rematch: [], timestamp: Date.now()
+                                    });
+                                    const mid = 'msg-' + Date.now();
+                                    await db.collection('bma_messages').doc(mid).set({
+                                      id: mid, roomKey, senderId: currentUser.id, receiverId: activeRoom.type === 'dm' ? activeRoom.id : null,
+                                      text: 'ชวนเล่นเกม ' + g.n, isGameInvite: true, gameId: gid, gameType: realId, gameName: g.n,
+                                      readBy: [currentUser.id], isDeleted: false, time: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }), timestamp: Date.now(), serverCreatedAt: svrTs()
+                                    });
+                                    setActiveChatGameId(gid);
+                                  } catch (err) {
+                                    alert(err?.message || 'ไม่สามารถสร้างห้องเกมได้');
+                                  }
                                 }}
                                 className="w-full text-left px-2.5 py-1.5 hover:bg-[#0F2547] rounded-lg flex items-center gap-2 text-slate-300 hover:text-white transition-colors"
                               >
@@ -1218,15 +1320,20 @@ export default function ChatPage({
                         <button
                           type="button"
                           onClick={async () => {
-                            const now = Date.now();
-                            const id = 'msg-' + now;
-                            await db.collection('bma_messages').doc(id).set({
-                              id, roomKey, senderId: currentUser.id, receiverId: activeRoom.id, text: '👋 สะกิดคุณ!', attachments: [], likes: [],
-                              readBy: [currentUser.id], isEdited: false, isDeleted: false, isSystemPostAlert: false,
-                              time: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }), timestamp: now, serverCreatedAt: svrTs()
-                            });
-                            sendNotif?.({ recipientId: activeRoom.id, actorId: currentUser.id, category: 'messages', subType: 'dm_chat', title: '👋 ' + currentUser.displayName + ' สะกิดคุณ!', body: 'สะกิดคุณ!', targetView: 'chat', targetRoomType: 'dm', targetRoomId: currentUser.id });
-                            setCUrlOpen(false);
+                            if (!currentUser) return;
+                            try {
+                              const now = Date.now();
+                              const id = 'msg-' + now;
+                              await db.collection('bma_messages').doc(id).set({
+                                id, roomKey, senderId: currentUser.id, receiverId: activeRoom.id, text: '👋 สะกิดคุณ!', attachments: [], likes: [],
+                                readBy: [currentUser.id], isEdited: false, isDeleted: false, isSystemPostAlert: false,
+                                time: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }), timestamp: now, serverCreatedAt: svrTs()
+                              });
+                              sendNotif?.({ recipientId: activeRoom.id, actorId: currentUser.id, category: 'messages', subType: 'dm_chat', title: '👋 ' + currentUser.displayName + ' สะกิดคุณ!', body: 'สะกิดคุณ!', targetView: 'chat', targetRoomType: 'dm', targetRoomId: currentUser.id });
+                              setCUrlOpen(false);
+                            } catch (err) {
+                              alert(err?.message || 'ไม่สามารถสะกิดได้');
+                            }
                           }}
                           className="px-3 py-2.5 mt-1 border-t border-[#1E3A5F] hover:bg-fuchsia-900/30 rounded-lg text-fuchsia-300 flex items-center gap-2.5 text-left font-bold"
                         >
@@ -1321,8 +1428,13 @@ export default function ChatPage({
                   <i className={`fas ${isSilentMsg ? 'fa-bell-slash' : 'fa-bell'}`}></i>
                 </button>
 
-                <button type="submit" className="w-8 h-8 rounded-full bg-sky-500 text-white hover:bg-sky-400 transition flex items-center justify-center shadow-md ml-0.5" title="ส่งข้อความ">
-                  <i className="fas fa-paper-plane text-xs -ml-0.5"></i>
+                <button
+                  type="submit"
+                  disabled={isSending || uploading}
+                  className="w-8 h-8 rounded-full bg-sky-500 text-white hover:bg-sky-400 disabled:opacity-50 transition flex items-center justify-center shadow-md ml-0.5"
+                  title="ส่งข้อความ"
+                >
+                  <i className={`fas ${isSending ? 'fa-spinner fa-spin' : 'fa-paper-plane'} text-xs -ml-0.5`}></i>
                 </button>
               </div>
             </form>
@@ -1340,7 +1452,7 @@ export default function ChatPage({
       <aside className={`absolute z-40 w-64 bg-[#070C18] border-l border-[#1E3A5F] flex flex-col shrink-0 h-full overflow-hidden text-xs right-0 transition-transform duration-300 ${rightOpen ? 'translate-x-0 shadow-[-10px_0_20px_rgba(0,0,0,0.5)] relative' : 'translate-x-full absolute'} md:w-64`}>
         <div className="p-3 border-b border-[#1E3A5F] flex justify-between items-center bg-[#050811]">
           <span className="font-bold text-slate-200">👥 สมาชิกห้อง ({activeMembers.length})</span>
-          <button type="button" onClick={() => setRightOpen(false)} className="md:hidden w-7 h-7 rounded bg-[#0F2547] text-slate-400 hover:text-white flex items-center justify-center"><i className="fas fa-times"></i></button>
+          <button type="button" onClick={() => setRightOpen(false)} className="md:hidden w-7 h-7 rounded bg-[#0F2547] text-slate-400 hover:text-white flex items-center justify-center" title="ปิดแถบสมาชิก"><i className="fas fa-times"></i></button>
         </div>
 
         <div className="p-3 border-b border-[#1E3A5F] relative z-20 bg-gradient-to-b from-[#050811] to-transparent">
