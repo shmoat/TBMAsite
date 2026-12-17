@@ -11,6 +11,7 @@ function ChessInner({ gameData, isPlayer1, isPlayer2, isSpectator, gameId, curre
   }
   const [selected, setSelected] = useState(null);
   const [validMoves, setValidMoves] = useState([]);
+  const [lastMove, setLastMove] = useState(null); // { from, to, ts }
   const [, setTick] = useState(0);
   const [elapsed, setElapsed] = useState(0);
 
@@ -45,6 +46,8 @@ function ChessInner({ gameData, isPlayer1, isPlayer2, isSpectator, gameId, curre
   }
 
   const myTurn = (isPlayer1 && game.current.turn() === 'w') || (isPlayer2 && game.current.turn() === 'b');
+  const isInCheck = typeof game.current.in_check === 'function' ? game.current.in_check() : false;
+  const activeTurnColor = game.current.turn();
 
   const onSquareClick = async (sq) => {
     if (gameData.status !== 'playing' || isSpectator || !myTurn) return;
@@ -60,6 +63,8 @@ function ChessInner({ gameData, isPlayer1, isPlayer2, isSpectator, gameId, curre
       const move = moves.find((m) => m.from === selected && m.to === sq);
       if (move) {
         game.current.move({ from: selected, to: sq, promotion: 'q' });
+        setLastMove({ from: selected, to: sq, ts: Date.now() });
+
         let st = 'playing';
         let w = null;
         if (game.current.game_over()) {
@@ -93,9 +98,22 @@ function ChessInner({ gameData, isPlayer1, isPlayer2, isSpectator, gameId, curre
   const isWT = game.current.turn() === 'w';
 
   return (
-    <div className="flex flex-col items-center w-full">
+    <div className="flex flex-col items-center w-full gap-2">
+      {gameData.status === 'playing' && (
+        <div className="text-[11px] text-slate-300 flex items-center gap-2">
+          {myTurn
+            ? <span className="text-emerald-300 font-bold">ถึงตาของคุณ — คลิกหมากเพื่อเดิน</span>
+            : <span className="text-slate-400">รอคู่แข่งเดินหมาก...</span>}
+          {isInCheck && (
+            <span className="px-2 py-0.5 rounded-full bg-rose-950 border border-rose-500 text-rose-300 font-bold text-[10px] animate-pulse">
+              ⚠️ รุก!
+            </span>
+          )}
+        </div>
+      )}
+
       {gameData.timerSetting && (
-        <div className="flex justify-between w-full mb-2 font-mono font-bold bg-[#050811] p-2 rounded border border-[#1E3A5F] text-xs">
+        <div className="flex justify-between w-full font-mono font-bold bg-[#050811] p-2 rounded border border-[#1E3A5F] text-xs">
           <span className={isPlayer2 ? (isWT ? 'text-amber-300' : '') : (!isWT ? 'text-amber-300' : '')}>
             {isPlayer2 ? 'White: ' + fmtT(isWT ? wT - elapsed : wT) : 'Black: ' + fmtT(!isWT ? bT - elapsed : bT)}
           </span>
@@ -105,20 +123,47 @@ function ChessInner({ gameData, isPlayer1, isPlayer2, isSpectator, gameId, curre
           </span>
         </div>
       )}
-      <div className="border-4 border-slate-700 bg-slate-800 p-1 rounded-lg">
-        <div className="grid grid-cols-8 grid-rows-8 w-64 h-64 sm:w-80 sm:h-80">
+
+      <div className="border-4 border-slate-700 bg-slate-800 p-1 rounded-lg shrink-0">
+        <div className="grid grid-cols-8 grid-rows-8 w-64 h-64 sm:w-80 sm:h-80 shrink-0">
           {ranks.map((r, ri) => files.map((f, fi) => {
             const sq = f + r;
             const isDark = (ri + fi) % 2 !== 0;
             let bg = isDark ? '#1E3A5F' : '#60A5FA';
-            if (selected === sq) bg = '#F59E0B';
-            const p = game.current.get(sq);
+            const isSel = selected === sq;
             const isV = validMoves.includes(sq);
+            const isLastSq = lastMove?.from === sq || lastMove?.to === sq;
+            const isLastDest = lastMove?.to === sq;
+
+            const p = game.current.get(sq);
+            const isKingChecked = Boolean(p && p.type === 'k' && p.color === activeTurnColor && isInCheck);
+
+            if (isSel) bg = '#F59E0B';
+            else if (isKingChecked) bg = '#DC2626';
 
             return (
-              <div key={sq} onClick={() => onSquareClick(sq)} style={{ backgroundColor: bg }} className="relative flex items-center justify-center cursor-pointer text-xl sm:text-3xl">
-                {p && <span style={{ color: p.color === 'w' ? '#fff' : '#050811', textShadow: p.color === 'b' ? '0 0 2px #fff' : '0 0 2px #000' }}>{pieceSymbols[p.type]}</span>}
-                {isV && <div className="absolute w-3 h-3 bg-black/40 rounded-full" />}
+              <div
+                key={sq}
+                onClick={() => onSquareClick(sq)}
+                style={{ backgroundColor: bg }}
+                className={`relative w-full h-full aspect-square overflow-hidden flex items-center justify-center cursor-pointer text-xl sm:text-3xl select-none transition-colors ${
+                  isLastSq && !isSel && !isKingChecked ? 'ring-1 ring-inset ring-sky-300/80' : ''
+                }`}
+              >
+                {p && (
+                  <span
+                    className={`leading-none transition-transform duration-200 ${
+                      isLastDest ? 'scale-105' : ''
+                    } ${isKingChecked ? 'animate-pulse' : ''}`}
+                    style={{
+                      color: p.color === 'w' ? '#fff' : '#050811',
+                      textShadow: p.color === 'b' ? '0 0 2px #fff' : '0 0 2px #000'
+                    }}
+                  >
+                    {pieceSymbols[p.type]}
+                  </span>
+                )}
+                {isV && <div className="absolute w-3 h-3 bg-emerald-300/80 border border-black/40 rounded-full animate-pulse" />}
               </div>
             );
           }))}
@@ -131,11 +176,13 @@ function ChessInner({ gameData, isPlayer1, isPlayer2, isSpectator, gameId, curre
 function CheckersInner({ gameData, isPlayer1, isPlayer2, isSpectator, gameId, currentUser }) {
   const [selected, setSelected] = useState(null);
   const [validMoves, setValidMoves] = useState([]);
+  const [lastMove, setLastMove] = useState(null); // { from, to, promoted, captured }
   const flatBoard = gameData.gameState?.board || Array(64).fill(null);
   const board = [];
   for (let i = 0; i < 8; i++) board.push([...flatBoard.slice(i * 8, i * 8 + 8)]);
   const turn = gameData.gameState?.turn || 1;
   const myP = isPlayer1 ? 1 : 2;
+  const canPlay = gameData.status === 'playing' && !isSpectator && turn === myP;
 
   const getMoves = (r, c, p, k) => {
     const dirs = k ? [[-1, -1], [-1, 1], [1, -1], [1, 1]] : p === 1 ? [[-1, -1], [-1, 1]] : [[1, -1], [1, 1]];
@@ -158,7 +205,7 @@ function CheckersInner({ gameData, isPlayer1, isPlayer2, isSpectator, gameId, cu
   };
 
   const onClick = async (r, c) => {
-    if (gameData.status !== 'playing' || isSpectator || turn !== myP) return;
+    if (!canPlay) return;
     const actualR = isPlayer2 ? 7 - r : r;
     const actualC = isPlayer2 ? 7 - c : c;
 
@@ -174,14 +221,27 @@ function CheckersInner({ gameData, isPlayer1, isPlayer2, isSpectator, gameId, cu
       if (move) {
         const newB = board.map((row) => [...row]);
         const piece = { ...newB[selected.r][selected.c] };
+        const wasKing = Boolean(piece.k);
         newB[selected.r][selected.c] = null;
-        if ((myP === 1 && actualR === 0) || (myP === 2 && actualR === 7)) piece.k = true;
+        let promoted = false;
+        if (!wasKing && ((myP === 1 && actualR === 0) || (myP === 2 && actualR === 7))) {
+          piece.k = true;
+          promoted = true;
+        }
         newB[actualR][actualC] = piece;
         if (move.cap) newB[move.cap.r][move.cap.c] = null;
 
         let eCnt = 0;
         newB.forEach((row) => row.forEach((cell) => { if (cell && cell.p !== myP) eCnt++; }));
         const st = eCnt === 0 ? 'ended' : 'playing';
+
+        setLastMove({
+          from: { r: selected.r, c: selected.c },
+          to: { r: actualR, c: actualC },
+          promoted,
+          captured: Boolean(move.cap),
+          ts: Date.now()
+        });
 
         try {
           await db.collection('bma_chat_games').doc(gameId).update({
@@ -200,38 +260,55 @@ function CheckersInner({ gameData, isPlayer1, isPlayer2, isSpectator, gameId, cu
   };
 
   return (
-    <div className="border-4 border-[#0F2547] p-1 bg-[#050811] rounded-lg w-full flex justify-center">
-      <div className="grid grid-cols-8 grid-rows-8 w-64 h-64 sm:w-80 sm:h-80">
-        {board.map((row, visualR) => row.map((_, visualC) => {
-          const r = isPlayer2 ? 7 - visualR : visualR;
-          const c = isPlayer2 ? 7 - visualC : visualC;
-          const isDark = (r + c) % 2 === 1;
-          let bg = isDark ? '#8B4513' : '#DEB887';
-          const isSel = selected?.r === r && selected?.c === c;
-          const isMove = validMoves.some((m) => m.r === r && m.c === c);
-          if (isSel) bg = '#F59E0B';
-          else if (isMove) bg = '#34D399';
+    <div className="flex flex-col items-center gap-2 w-full">
+      <div className="text-[11px] text-slate-300">
+        {gameData.status === 'playing'
+          ? canPlay
+            ? <span className="text-emerald-300 font-bold">ถึงตาของคุณ — เลือกหมากเพื่อเดินหรือกระโดดกิน</span>
+            : <span className="text-slate-400">รอคู่แข่งเดินหมาก...</span>
+          : null}
+      </div>
 
-          const renderCell = board[r][c];
-          return (
-            <div
-              key={`${r}-${c}`}
-              onClick={() => onClick(visualR, visualC)}
-              style={{ backgroundColor: bg }}
-              className="w-full h-full aspect-square overflow-hidden flex items-center justify-center cursor-pointer select-none"
-            >
-              {renderCell && (
-                <div
-                  className={`w-[72%] h-[72%] shrink-0 rounded-full shadow-md flex items-center justify-center leading-none ${
-                    renderCell.p === 1 ? 'bg-red-600' : 'bg-slate-800 border-2 border-slate-600'
-                  }`}
-                >
-                  {renderCell.k && <span className="text-white text-xs leading-none">♚</span>}
-                </div>
-              )}
-            </div>
-          );
-        }))}
+      <div className="border-4 border-[#0F2547] p-1 bg-[#050811] rounded-lg w-full flex justify-center shrink-0">
+        <div className="grid grid-cols-8 grid-rows-8 w-64 h-64 sm:w-80 sm:h-80 shrink-0">
+          {board.map((row, visualR) => row.map((_, visualC) => {
+            const r = isPlayer2 ? 7 - visualR : visualR;
+            const c = isPlayer2 ? 7 - visualC : visualC;
+            const isDark = (r + c) % 2 === 1;
+            let bg = isDark ? '#8B4513' : '#DEB887';
+            const isSel = selected?.r === r && selected?.c === c;
+            const isMove = validMoves.some((m) => m.r === r && m.c === c);
+            const isLast = (lastMove?.from?.r === r && lastMove?.from?.c === c) || (lastMove?.to?.r === r && lastMove?.to?.c === c);
+            const isDestAnim = lastMove?.to?.r === r && lastMove?.to?.c === c;
+
+            if (isSel) bg = '#F59E0B';
+            else if (isMove) bg = '#34D399';
+
+            const renderCell = board[r][c];
+            return (
+              <div
+                key={`${r}-${c}`}
+                onClick={() => onClick(visualR, visualC)}
+                style={{ backgroundColor: bg }}
+                className={`w-full h-full aspect-square overflow-hidden flex items-center justify-center cursor-pointer select-none transition-colors ${
+                  isLast && !isSel && !isMove ? 'ring-1 ring-inset ring-sky-300/80' : ''
+                }`}
+              >
+                {renderCell && (
+                  <div
+                    className={`w-[72%] h-[72%] shrink-0 rounded-full shadow-md flex items-center justify-center leading-none transition-transform duration-200 ${
+                      renderCell.p === 1 ? 'bg-red-600' : 'bg-slate-800 border-2 border-slate-600'
+                    } ${isDestAnim ? 'scale-105' : ''} ${
+                      isDestAnim && lastMove?.promoted ? 'ring-2 ring-amber-300 animate-pulse' : ''
+                    }`}
+                  >
+                    {renderCell.k && <span className="text-white text-xs leading-none">♚</span>}
+                  </div>
+                )}
+              </div>
+            );
+          }))}
+        </div>
       </div>
     </div>
   );
@@ -251,6 +328,9 @@ function SnlInner({ gameData, isSpectator, gameId, getAuthor, currentUser }) {
 
   const snakes = { 16: 6, 47: 26, 49: 11, 56: 53, 62: 19, 64: 60, 87: 24, 93: 73, 95: 75, 98: 78 };
   const ladders = { 1: 38, 4: 14, 9: 31, 21: 42, 28: 84, 36: 44, 51: 67, 71: 91, 80: 100 };
+
+  const [isRolling, setIsRolling] = useState(false);
+  const [animEffect, setAnimEffect] = useState(null); // { pIdx, type: 'move' | 'ladder' | 'snake', ts }
 
   const playDiceSound = () => {
     try {
@@ -273,13 +353,22 @@ function SnlInner({ gameData, isSpectator, gameId, getAuthor, currentUser }) {
   };
 
   const rollDice = async () => {
-    if (gameData.status !== 'playing' || isSpectator || turn !== myP) return;
+    if (gameData.status !== 'playing' || isSpectator || turn !== myP || isRolling) return;
+    setIsRolling(true);
     playDiceSound();
+
     const roll = Math.floor(Math.random() * 6) + 1;
     let nPos = positions[myP - 1] + roll;
+    let effectType = 'move';
+
     if (nPos > 100) nPos = 100 - (nPos - 100);
-    if (snakes[nPos]) nPos = snakes[nPos];
-    if (ladders[nPos]) nPos = ladders[nPos];
+    if (snakes[nPos]) {
+      nPos = snakes[nPos];
+      effectType = 'snake';
+    } else if (ladders[nPos]) {
+      nPos = ladders[nPos];
+      effectType = 'ladder';
+    }
 
     const nextTurn = turn + 1 > pNum ? 1 : turn + 1;
     const upd = { [`gameState.p${myP}`]: nPos, 'gameState.lastRoll': roll, 'gameState.turn': nextTurn };
@@ -287,11 +376,16 @@ function SnlInner({ gameData, isSpectator, gameId, getAuthor, currentUser }) {
       upd.status = 'ended';
       upd.winner = gameData.players[myP - 1];
     }
-    try {
-      await db.collection('bma_chat_games').doc(gameId).update(upd);
-    } catch (err) {
-      alert(err?.message || 'ไม่สามารถบันทึกผลทอยลูกเต๋าได้');
-    }
+
+    setTimeout(async () => {
+      setIsRolling(false);
+      setAnimEffect({ pIdx: myP - 1, type: effectType, ts: Date.now() });
+      try {
+        await db.collection('bma_chat_games').doc(gameId).update(upd);
+      } catch (err) {
+        alert(err?.message || 'ไม่สามารถบันทึกผลทอยลูกเต๋าได้');
+      }
+    }, 360);
   };
 
   const getPos = (num) => {
@@ -307,16 +401,50 @@ function SnlInner({ gameData, isSpectator, gameId, getAuthor, currentUser }) {
       for (let c = 0; c < 10; c++) {
         const num = r % 2 === 0 ? r * 10 + c + 1 : r * 10 + (9 - c) + 1;
         cells.push(
-          <div key={num} className={`relative flex items-center justify-center text-[10px] font-bold border border-black/20 ${ladders[num] ? 'bg-sky-200 text-sky-900' : snakes[num] ? 'bg-red-200 text-red-900' : num % 2 === 0 ? 'bg-emerald-100 text-emerald-900' : 'bg-emerald-50 text-emerald-800'}`}>
-            {num}
+          <div
+            key={num}
+            className={`relative flex items-center justify-center text-[10px] font-bold border border-black/20 ${
+              ladders[num]
+                ? 'bg-sky-200 text-sky-900'
+                : snakes[num]
+                  ? 'bg-red-200 text-red-900'
+                  : num % 2 === 0
+                    ? 'bg-emerald-100 text-emerald-900'
+                    : 'bg-emerald-50 text-emerald-800'
+            }`}
+          >
+            <span>{num}</span>
             <div className="absolute inset-0 flex flex-wrap items-center justify-center gap-[1px] pointer-events-none z-20 p-0.5">
               {gameData.players.map((pid, idx) => {
                 if (positions[idx] !== num) return null;
                 const u = getAuthor(pid);
+                const isActiveAnim = animEffect?.pIdx === idx;
+                const animClass = isActiveAnim
+                  ? animEffect.type === 'ladder'
+                    ? 'animate-bounce ring-2 ring-emerald-400 scale-110'
+                    : animEffect.type === 'snake'
+                      ? 'animate-pulse ring-2 ring-rose-500 scale-110'
+                      : 'animate-bounce'
+                  : 'transition-all duration-300';
+
                 if (u && u.avatarUrl) {
-                  return <img key={idx} src={u.avatarUrl} className="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full border border-white shadow-lg object-cover z-20" alt="" />;
+                  return (
+                    <img
+                      key={idx}
+                      src={u.avatarUrl}
+                      className={`w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full border border-white shadow-lg object-cover z-20 ${animClass}`}
+                      alt=""
+                    />
+                  );
                 }
-                return <div key={idx} className={`w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full ${bgColors[idx]} border border-white shadow-lg z-20 flex items-center justify-center text-[6px] text-white`}>{idx + 1}</div>;
+                return (
+                  <div
+                    key={idx}
+                    className={`w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full ${bgColors[idx]} border border-white shadow-lg z-20 flex items-center justify-center text-[6px] text-white ${animClass}`}
+                  >
+                    {idx + 1}
+                  </div>
+                );
               })}
             </div>
           </div>
@@ -328,29 +456,69 @@ function SnlInner({ gameData, isSpectator, gameId, getAuthor, currentUser }) {
 
   return (
     <div className="flex flex-col items-center space-y-4 w-full">
+      <div className="text-[11px] text-slate-300">
+        {gameData.status === 'playing'
+          ? turn === myP
+            ? <span className="text-emerald-300 font-bold">ถึงตาของคุณ — กดทอยลูกเต๋าได้เลย</span>
+            : <span className="text-slate-400">รอคู่แข่งทอยลูกเต๋า...</span>
+          : null}
+      </div>
+
       <div className="relative w-64 h-64 sm:w-80 sm:h-80 border-4 border-[#0F2547] rounded-lg bg-emerald-50 overflow-hidden">
-        <svg className="absolute inset-0 w-full h-full pointer-events-none z-10 drop-shadow-md">
+        <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full pointer-events-none z-10 drop-shadow-md">
           {Object.entries(ladders).map(([start, end]) => {
             const s = getPos(Number(start));
             const e = getPos(end);
-            return <line key={`l-${start}`} x1={`${s.x}%`} y1={`${s.y}%`} x2={`${e.x}%`} y2={`${e.y}%`} stroke="#059669" strokeWidth="6" strokeDasharray="6 4" opacity="0.8" />;
+            return (
+              <line
+                key={`l-${start}`}
+                x1={s.x}
+                y1={s.y}
+                x2={e.x}
+                y2={e.y}
+                stroke="#059669"
+                strokeWidth="1.6"
+                strokeDasharray="2.2 1.4"
+                opacity="0.85"
+              />
+            );
           })}
           {Object.entries(snakes).map(([start, end]) => {
             const s = getPos(Number(start));
             const e = getPos(end);
-            return <line key={`s-${start}`} x1={`${s.x}%`} y1={`${s.y}%`} x2={`${e.x}%`} y2={`${e.y}%`} stroke="#DC2626" strokeWidth="4" opacity="0.9" />;
+            const midX = (s.x + e.x) / 2 + 4;
+            const midY = (s.y + e.y) / 2;
+            const d = `M ${s.x} ${s.y} Q ${midX} ${midY - 3}, ${(s.x + e.x) / 2} ${midY} T ${e.x} ${e.y}`;
+            return (
+              <g key={`s-${start}`}>
+                <path d={d} fill="none" stroke="#DC2626" strokeWidth="1.2" opacity="0.9" />
+                <circle cx={s.x} cy={s.y} r="1.5" fill="#991B1B" />
+              </g>
+            );
           })}
         </svg>
         <div className="grid grid-cols-10 grid-rows-10 w-full h-full absolute inset-0 z-0">
           {renderCells()}
         </div>
       </div>
+
       <div className="flex items-center gap-4">
-        <div className="text-xl w-8">🎲 {gameData.gameState?.lastRoll || '-'}</div>
-        <button type="button" onClick={rollDice} disabled={gameData.status !== 'playing' || isSpectator || turn !== myP} className="btn-w text-sm py-2 px-6 shadow-xl disabled:opacity-50">
-          {turn === myP ? 'ทอยลูกเต๋า' : 'รอคู่แข่ง...'}
+        <div className={`text-2xl w-9 h-9 flex items-center justify-center rounded-lg bg-[#0B1325] border border-[#1E3A5F] ${isRolling ? 'animate-spin text-amber-300' : ''}`}>
+          🎲
+        </div>
+        <span className="text-sm font-mono font-bold text-amber-300">
+          {isRolling ? '...' : (gameData.gameState?.lastRoll || '-')}
+        </span>
+        <button
+          type="button"
+          onClick={rollDice}
+          disabled={gameData.status !== 'playing' || isSpectator || turn !== myP || isRolling}
+          className="btn-w text-sm py-2 px-6 shadow-xl disabled:opacity-50 transition-transform active:scale-95"
+        >
+          {isRolling ? 'กำลังทอย...' : turn === myP ? 'ทอยลูกเต๋า' : 'รอคู่แข่ง...'}
         </button>
       </div>
+
       <div className="text-[10px] text-slate-400 flex flex-wrap justify-center gap-2">
         {gameData.players.map((pid, i) => <span key={pid}>ผู้เล่น {i + 1} ({getAuthor(pid).displayName})</span>)}
       </div>
@@ -363,22 +531,43 @@ function Connect4Inner({ gameData, isPlayer1, isSpectator, gameId, currentUser }
   const board = rawB ? (rawB[0]?.cols ? rawB.map((r) => r.cols) : rawB) : Array(6).fill(null).map(() => Array(7).fill(0));
   const turn = gameData.gameState?.turn || 1;
   const myP = isPlayer1 ? 1 : 2;
+  const canPlay = gameData.status === 'playing' && !isSpectator && turn === myP;
 
-  const checkWin = (b, p) => {
+  const [lastDrop, setLastDrop] = useState(null);
+
+  const getWinningCells = (b, p) => {
+    const dirs = [
+      [0, 1],
+      [1, 0],
+      [1, 1],
+      [1, -1]
+    ];
     for (let r = 0; r < 6; r++) {
       for (let c = 0; c < 7; c++) {
         if (b[r][c] !== p) continue;
-        if (c + 3 < 7 && b[r][c + 1] === p && b[r][c + 2] === p && b[r][c + 3] === p) return true;
-        if (r + 3 < 6 && b[r + 1][c] === p && b[r + 2][c] === p && b[r + 3][c] === p) return true;
-        if (c + 3 < 7 && r + 3 < 6 && b[r + 1][c + 1] === p && b[r + 2][c + 2] === p && b[r + 3][c + 3] === p) return true;
-        if (c - 3 >= 0 && r + 3 < 6 && b[r + 1][c - 1] === p && b[r + 2][c - 2] === p && b[r + 3][c - 3] === p) return true;
+        for (const [dr, dc] of dirs) {
+          const cells = [[r, c]];
+          for (let k = 1; k < 4; k++) {
+            const nr = r + dr * k;
+            const nc = c + dc * k;
+            if (nr >= 0 && nr < 6 && nc >= 0 && nc < 7 && b[nr][nc] === p) {
+              cells.push([nr, nc]);
+            } else {
+              break;
+            }
+          }
+          if (cells.length === 4) return cells;
+        }
       }
     }
-    return false;
+    return [];
   };
 
+  const winCells = getWinningCells(board, 1).concat(getWinningCells(board, 2));
+  const isWinCell = (r, c) => winCells.some(([wr, wc]) => wr === r && wc === c);
+
   const dropPiece = async (col) => {
-    if (gameData.status !== 'playing' || isSpectator || turn !== myP) return;
+    if (!canPlay) return;
     const newB = board.map((row) => [...row]);
     let placedRow = -1;
     for (let r = 5; r >= 0; r--) {
@@ -390,10 +579,18 @@ function Connect4Inner({ gameData, isPlayer1, isSpectator, gameId, currentUser }
     }
     if (placedRow === -1) return;
 
+    const wonNow = getWinningCells(newB, myP).length === 4;
     let st = 'playing';
     let w = null;
-    if (checkWin(newB, myP)) { st = 'ended'; w = currentUser.id; }
-    else if (newB[0].every((c) => c !== 0)) { st = 'ended'; w = 'draw'; }
+    if (wonNow) {
+      st = 'ended';
+      w = currentUser.id;
+    } else if (newB[0].every((c) => c !== 0)) {
+      st = 'ended';
+      w = 'draw';
+    }
+
+    setLastDrop({ r: placedRow, c: col, ts: Date.now() });
 
     try {
       await db.collection('bma_chat_games').doc(gameId).update({
@@ -408,17 +605,65 @@ function Connect4Inner({ gameData, isPlayer1, isSpectator, gameId, currentUser }
   };
 
   return (
-    <div className="bg-blue-700 p-2 sm:p-3 rounded-xl flex gap-1 sm:gap-2 cursor-pointer w-full max-w-[360px] mx-auto shadow-2xl border-4 border-blue-900">
-      {Array(7).fill(0).map((_, c) => (
-        <div key={c} className="flex flex-col gap-1 sm:gap-2 flex-1 hover:bg-white/10 rounded-full transition-colors pb-1" onClick={() => dropPiece(c)}>
-          {board.map((row, r) => (
-            <div key={r} className="aspect-square rounded-full bg-[#050811] flex items-center justify-center border-[3px] border-blue-800 shadow-inner">
-              {row[c] === 1 && <div className="w-[85%] h-[85%] rounded-full bg-red-500 shadow-[inset_0_-4px_6px_rgba(0,0,0,0.4)]"></div>}
-              {row[c] === 2 && <div className="w-[85%] h-[85%] rounded-full bg-yellow-400 shadow-[inset_0_-4px_6px_rgba(0,0,0,0.4)]"></div>}
-            </div>
-          ))}
-        </div>
-      ))}
+    <div className="flex flex-col items-center gap-2 w-full">
+      <div className="text-[11px] text-slate-300">
+        {gameData.status === 'playing'
+          ? canPlay
+            ? <span className="text-emerald-300 font-bold">ถึงตาของคุณ — กดเลือกคอลัมน์เพื่อหยอดเหรียญ</span>
+            : <span className="text-slate-400">รอคู่แข่งหยอดเหรียญ...</span>
+          : null}
+      </div>
+
+      <div
+        className={`bg-blue-700 p-2 sm:p-3 rounded-xl flex gap-1 sm:gap-2 w-full max-w-[360px] mx-auto shadow-2xl border-4 border-blue-900 ${
+          canPlay ? 'cursor-pointer' : 'cursor-default'
+        }`}
+      >
+        {Array(7).fill(0).map((_, c) => {
+          const colFull = board[0][c] !== 0;
+          return (
+            <button
+              key={c}
+              type="button"
+              disabled={!canPlay || colFull}
+              onClick={() => dropPiece(c)}
+              className={`flex flex-col gap-1 sm:gap-2 flex-1 rounded-full transition-colors pb-1 ${
+                canPlay && !colFull ? 'hover:bg-sky-300/20' : ''
+              }`}
+            >
+              {board.map((row, r) => {
+                const val = row[c];
+                const isJustDropped = lastDrop?.r === r && lastDrop?.c === c;
+                const wonHighlight = isWinCell(r, c);
+
+                return (
+                  <div
+                    key={r}
+                    className={`w-full aspect-square rounded-full bg-[#050811] flex items-center justify-center border-[3px] shadow-inner transition-all ${
+                      wonHighlight ? 'border-amber-300 ring-2 ring-amber-300' : 'border-blue-800'
+                    }`}
+                  >
+                    {val === 1 && (
+                      <div
+                        className={`w-[85%] h-[85%] rounded-full bg-gradient-to-b from-red-400 to-red-600 shadow-[inset_0_-4px_6px_rgba(0,0,0,0.45)] transition-transform duration-300 ${
+                          isJustDropped ? 'animate-bounce' : ''
+                        } ${wonHighlight ? 'ring-2 ring-white scale-105 animate-pulse' : ''}`}
+                      />
+                    )}
+                    {val === 2 && (
+                      <div
+                        className={`w-[85%] h-[85%] rounded-full bg-gradient-to-b from-yellow-300 to-amber-500 shadow-[inset_0_-4px_6px_rgba(0,0,0,0.45)] transition-transform duration-300 ${
+                          isJustDropped ? 'animate-bounce' : ''
+                        } ${wonHighlight ? 'ring-2 ring-white scale-105 animate-pulse' : ''}`}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -433,6 +678,7 @@ function DominoInner({ gameData, isPlayer1, isSpectator, gameId, currentUser }) 
   const deck = gs.deck || [];
 
   const [selIdx, setSelIdx] = useState(null);
+  const [lastPlayedSide, setLastPlayedSide] = useState(null); // 'left' | 'right' | null
   const boardRef = useRef(null);
 
   const leftEnd = boardPieces.length > 0 ? boardPieces[0].l : null;
@@ -440,6 +686,7 @@ function DominoInner({ gameData, isPlayer1, isSpectator, gameId, currentUser }) 
   const canPlayLeft = (d) => d.l === leftEnd || d.r === leftEnd;
   const canPlayRight = (d) => d.l === rightEnd || d.r === rightEnd;
   const hasAnyMove = myHand.some((d) => canPlayLeft(d) || canPlayRight(d));
+  const canPlay = gameData.status === 'playing' && !isSpectator && turn === myP;
 
   useEffect(() => {
     if (boardRef.current) {
@@ -448,7 +695,7 @@ function DominoInner({ gameData, isPlayer1, isSpectator, gameId, currentUser }) 
   }, [boardPieces.length]);
 
   const playDomino = async (idx, side) => {
-    if (gameData.status !== 'playing' || isSpectator || turn !== myP) return;
+    if (!canPlay) return;
     const d = myHand[idx];
     const newBoard = [...boardPieces];
     const newHand = [...myHand];
@@ -464,6 +711,8 @@ function DominoInner({ gameData, isPlayer1, isSpectator, gameId, currentUser }) 
 
     const st = newHand.length === 0 ? 'ended' : 'playing';
     const w = st === 'ended' ? currentUser.id : null;
+
+    setLastPlayedSide(side);
 
     try {
       await db.collection('bma_chat_games').doc(gameId).update({
@@ -489,7 +738,7 @@ function DominoInner({ gameData, isPlayer1, isSpectator, gameId, currentUser }) 
   };
 
   const drawDomino = async () => {
-    if (gameData.status !== 'playing' || isSpectator || turn !== myP || hasAnyMove || deck.length === 0) return;
+    if (!canPlay || hasAnyMove || deck.length === 0) return;
     const newDeck = [...deck];
     const newPiece = newDeck.pop();
     const newHand = [...myHand, newPiece];
@@ -504,7 +753,7 @@ function DominoInner({ gameData, isPlayer1, isSpectator, gameId, currentUser }) 
   };
 
   const passTurn = async () => {
-    if (gameData.status !== 'playing' || isSpectator || turn !== myP || hasAnyMove || deck.length > 0) return;
+    if (!canPlay || hasAnyMove || deck.length > 0) return;
     const newPassCount = (gs.passCount || 0) + 1;
     const st = newPassCount >= 2 ? 'ended' : 'playing';
     try {
@@ -519,7 +768,7 @@ function DominoInner({ gameData, isPlayer1, isSpectator, gameId, currentUser }) 
     }
   };
 
-  const renderTile = (d, isH, onClick, sel, key) => {
+  const renderTile = (d, isH, onClick, sel, key, isHighlighted = false) => {
     const Pip = () => <div className="w-[6px] h-[6px] sm:w-[7px] sm:h-[7px] bg-slate-800 rounded-full drop-shadow-sm" />;
     const renderPips = (num) => {
       const pips = Array(9).fill(null);
@@ -539,7 +788,9 @@ function DominoInner({ gameData, isPlayer1, isSpectator, gameId, currentUser }) 
       <div
         key={key}
         onClick={onClick}
-        className={`flex ${isH ? 'flex-row w-[56px] h-[28px] sm:w-[72px] sm:h-[36px]' : 'flex-col w-[28px] h-[56px] sm:w-[36px] sm:h-[72px]'} bg-white rounded shadow-[0_2px_4px_rgba(0,0,0,0.4)] cursor-pointer border-[1px] border-slate-300 items-center justify-center shrink-0 ${sel ? 'ring-4 ring-amber-400 scale-110 -translate-y-2' : ''} transition-all overflow-hidden`}
+        className={`flex ${isH ? 'flex-row w-[56px] h-[28px] sm:w-[72px] sm:h-[36px]' : 'flex-col w-[28px] h-[56px] sm:w-[36px] sm:h-[72px]'} bg-white rounded shadow-[0_2px_4px_rgba(0,0,0,0.4)] cursor-pointer border-[1px] border-slate-300 items-center justify-center shrink-0 transition-all duration-200 overflow-hidden ${
+          sel ? 'ring-4 ring-amber-400 scale-110 -translate-y-2' : ''
+        } ${isHighlighted ? 'ring-2 ring-amber-300 scale-105 animate-pulse' : ''}`}
       >
         <div className="flex-1 w-full h-full relative">{renderPips(d.l)}</div>
         <div className={`${isH ? 'w-[1.5px] h-full' : 'w-full h-[1.5px]'} bg-slate-300 shadow-sm z-10`} />
@@ -549,34 +800,76 @@ function DominoInner({ gameData, isPlayer1, isSpectator, gameId, currentUser }) 
   };
 
   return (
-    <div className="flex flex-col items-center w-full space-y-4">
-      <div className="text-xs text-slate-400 font-bold px-4 py-1.5 bg-[#0F2547] rounded-full border border-[#1E3A5F] shadow-sm">
-        ไพ่คู่แข่ง: {oppHandLen} ใบ | กองจั่ว: {deck.length} ใบ
+    <div className="flex flex-col items-center w-full space-y-3">
+      <div className="text-[11px] text-slate-300">
+        {gameData.status === 'playing'
+          ? canPlay
+            ? <span className="text-emerald-300 font-bold">ถึงตาของคุณ — เลือกไพ่โดมิโนเพื่อต่อ</span>
+            : <span className="text-slate-400">รอคู่แข่งลงไพ่...</span>
+          : null}
       </div>
+
+      <div className="flex flex-wrap justify-center gap-2 text-xs text-slate-300 font-bold px-4 py-1.5 bg-[#0F2547] rounded-full border border-[#1E3A5F] shadow-sm">
+        <span>ไพ่คู่แข่ง: {oppHandLen} ใบ</span>
+        <span className="text-slate-500">|</span>
+        <span>กองจั่ว: {deck.length} ใบ</span>
+        {boardPieces.length > 0 && (
+          <>
+            <span className="text-slate-500">|</span>
+            <span className="text-amber-300 font-mono">ปลายซ้าย [{leftEnd}] • ปลายขวา [{rightEnd}]</span>
+          </>
+        )}
+      </div>
+
       <div ref={boardRef} className="w-full h-44 sm:h-56 bg-[#166534] rounded-xl border-[6px] border-amber-950 overflow-auto shadow-[inset_0_10px_20px_rgba(0,0,0,0.6)] relative custom-scrollbar">
         <div className="flex flex-wrap content-start items-center gap-[1px] p-6 min-w-max h-full">
           {boardPieces.length === 0 ? (
             <div className="text-emerald-900/60 font-bold text-2xl w-full text-center tracking-wider pt-10">🀱 กระดานว่างเปล่า</div>
           ) : (
-            boardPieces.map((p, i) => renderTile(p, true, undefined, false, i))
+            boardPieces.map((p, i) => {
+              const isLastPlayed =
+                (lastPlayedSide === 'left' && i === 0) ||
+                (lastPlayedSide === 'right' && i === boardPieces.length - 1);
+              return renderTile(p, true, undefined, false, i, isLastPlayed);
+            })
           )}
         </div>
       </div>
 
-      {selIdx !== null && turn === myP && !isSpectator && (
-        <div className="flex gap-2">
-          {canPlayLeft(myHand[selIdx]) && <button type="button" onClick={() => playDomino(selIdx, 'left')} className="btn-b py-2 px-4 text-xs bg-sky-600 border-sky-400 shadow-lg hover:scale-105 transition-transform">👈 ต่อฝั่งซ้าย</button>}
-          {canPlayRight(myHand[selIdx]) && <button type="button" onClick={() => playDomino(selIdx, 'right')} className="btn-b py-2 px-4 text-xs bg-emerald-600 border-emerald-400 shadow-lg hover:scale-105 transition-transform">ต่อฝั่งขวา 👉</button>}
-          {!canPlayLeft(myHand[selIdx]) && !canPlayRight(myHand[selIdx]) && <div className="text-red-400 text-xs py-2 px-2 font-bold animate-pulse">ต่อไม่ได้!</div>}
-          <button type="button" onClick={() => setSelIdx(null)} className="btn-d py-2 px-4 text-xs border-red-900/50 hover:bg-red-950 transition-colors">ยกเลิก</button>
+      {selIdx !== null && canPlay && (
+        <div className="flex flex-wrap justify-center gap-2">
+          {canPlayLeft(myHand[selIdx]) && (
+            <button type="button" onClick={() => playDomino(selIdx, 'left')} className="btn-b py-2 px-4 text-xs bg-sky-600 border-sky-400 shadow-lg hover:scale-105 active:scale-95 transition-transform">
+              👈 ต่อฝั่งซ้าย
+            </button>
+          )}
+          {canPlayRight(myHand[selIdx]) && (
+            <button type="button" onClick={() => playDomino(selIdx, 'right')} className="btn-b py-2 px-4 text-xs bg-emerald-600 border-emerald-400 shadow-lg hover:scale-105 active:scale-95 transition-transform">
+              ต่อฝั่งขวา 👉
+            </button>
+          )}
+          {!canPlayLeft(myHand[selIdx]) && !canPlayRight(myHand[selIdx]) && (
+            <div className="text-red-400 text-xs py-2 px-2 font-bold animate-pulse">ต่อไม่ได้!</div>
+          )}
+          <button type="button" onClick={() => setSelIdx(null)} className="btn-d py-2 px-4 text-xs border-red-900/50 hover:bg-red-950 transition-colors">
+            ยกเลิก
+          </button>
         </div>
       )}
 
-      {turn === myP && !isSpectator && (
-        <div className="flex gap-2 items-center bg-[#0F2547] p-2 rounded-xl border border-[#1E3A5F] justify-center mt-2 shadow-lg">
+      {canPlay && (
+        <div className="flex gap-2 items-center bg-[#0F2547] p-2 rounded-xl border border-[#1E3A5F] justify-center mt-1 shadow-lg">
           {!hasAnyMove && <div className="text-amber-400 text-xs font-bold px-2">ไม่มีไพ่ลงได้!</div>}
-          {!hasAnyMove && deck.length > 0 && <button type="button" onClick={drawDomino} className="btn-w py-1.5 px-4 text-xs border-amber-500 shadow hover:scale-105 transition-transform">🃏 จั่วไพ่</button>}
-          {!hasAnyMove && deck.length === 0 && <button type="button" onClick={passTurn} className="btn-b py-1.5 px-4 text-xs text-red-300 border-red-500/50 hover:bg-red-950 transition-colors">⏭️ ข้ามตา</button>}
+          {!hasAnyMove && deck.length > 0 && (
+            <button type="button" onClick={drawDomino} className="btn-w py-1.5 px-4 text-xs border-amber-500 shadow hover:scale-105 active:scale-95 transition-transform">
+              🃏 จั่วไพ่
+            </button>
+          )}
+          {!hasAnyMove && deck.length === 0 && (
+            <button type="button" onClick={passTurn} className="btn-b py-1.5 px-4 text-xs text-red-300 border-red-500/50 hover:bg-red-950 transition-colors">
+              ⏭️ ข้ามตา
+            </button>
+          )}
         </div>
       )}
 
@@ -585,7 +878,7 @@ function DominoInner({ gameData, isPlayer1, isSpectator, gameId, currentUser }) 
         <div className="flex flex-wrap justify-center gap-2 sm:gap-3 p-3 border border-dashed border-[#1E3A5F] rounded-xl bg-[#0B1325]/50 shadow-inner">
           {!isSpectator ? (
             myHand.length > 0
-              ? myHand.map((d, i) => renderTile(d, false, () => setSelIdx(i), selIdx === i, i))
+              ? myHand.map((d, i) => renderTile(d, false, () => setSelIdx(i), selIdx === i, i, false))
               : <div className="text-emerald-400 py-4 font-bold animate-pulse">🎉 ไพ่หมดมือแล้ว!</div>
           ) : (
             <div className="text-xs text-slate-500 py-4 font-bold">👀 คุณเป็นผู้ชม</div>
@@ -606,6 +899,9 @@ function StttInner({ gameData, isPlayer1, isSpectator, gameId, currentUser }) {
   const activeBoard = gs.activeBoard ?? -1;
   const turn = gs.turn || 1;
   const myP = isPlayer1 ? 1 : 2;
+  const canPlay = gameData.status === 'playing' && !isSpectator && turn === myP;
+
+  const [lastMove, setLastMove] = useState(null); // { bIdx, cIdx, ts }
 
   const checkWin3x3 = (b, p) => {
     const lines = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
@@ -613,7 +909,7 @@ function StttInner({ gameData, isPlayer1, isSpectator, gameId, currentUser }) {
   };
 
   const onClick = async (bIdx, cIdx) => {
-    if (gameData.status !== 'playing' || isSpectator || turn !== myP) return;
+    if (!canPlay) return;
     if (activeBoard !== bIdx && activeBoard !== -1) return;
     if (wonBoards[bIdx] !== 0 || board[bIdx][cIdx] !== 0) return;
 
@@ -636,6 +932,8 @@ function StttInner({ gameData, isPlayer1, isSpectator, gameId, currentUser }) {
       if (available.length > 0) nextActive = available[Math.floor(Math.random() * available.length)];
     }
 
+    setLastMove({ bIdx, cIdx, ts: Date.now() });
+
     try {
       await db.collection('bma_chat_games').doc(gameId).update({
         'gameState.board': newB.map((cells) => ({ cells })),
@@ -651,34 +949,78 @@ function StttInner({ gameData, isPlayer1, isSpectator, gameId, currentUser }) {
   };
 
   return (
-    <div className="flex flex-col items-center space-y-4 w-full text-center">
-      <div className="text-xs font-bold px-4 py-1.5 rounded-full bg-[#0F2547] border border-[#1E3A5F]">
-        {activeBoard !== -1 ? <span className="text-amber-300">กระดานที่สุ่มได้: บล็อกที่ {activeBoard + 1}</span> : <span className="text-emerald-300">เลือกวางบล็อกไหนก็ได้</span>}
+    <div className="flex flex-col items-center space-y-3 w-full text-center">
+      <div className="text-[11px] text-slate-300">
+        {gameData.status === 'playing'
+          ? canPlay
+            ? <span className="text-emerald-300 font-bold">ถึงตาของคุณ — เลือกช่องวางหมาก</span>
+            : <span className="text-slate-400">รอคู่แข่งวางหมาก...</span>
+          : null}
       </div>
-      <div className="grid grid-cols-3 gap-1.5 sm:gap-2 bg-slate-600 p-1.5 sm:p-2 rounded-lg shadow-xl w-64 h-64 sm:w-80 sm:h-80 mx-auto border-4 border-slate-700">
+
+      <div className="text-xs font-bold px-4 py-1.5 rounded-full bg-[#0F2547] border border-[#1E3A5F]">
+        {activeBoard !== -1
+          ? <span className="text-amber-300">กระดานที่สุ่มได้: บล็อกที่ {activeBoard + 1}</span>
+          : <span className="text-emerald-300">เลือกวางบล็อกไหนก็ได้</span>}
+      </div>
+
+      <div className="grid grid-cols-3 gap-1.5 sm:gap-2 bg-slate-600 p-1.5 sm:p-2 rounded-lg shadow-xl w-64 h-64 sm:w-80 sm:h-80 mx-auto border-4 border-slate-700 shrink-0">
         {board.map((sub, bIdx) => {
           const isAct = activeBoard === bIdx || activeBoard === -1;
           const isWon = wonBoards[bIdx];
+          const isPlayableBlock = canPlay && isAct && isWon === 0;
+
           return (
-            <div key={bIdx} className={`grid grid-cols-3 gap-0.5 p-0.5 rounded ${isAct && isWon === 0 ? 'bg-amber-400 ring-2 ring-amber-400' : 'bg-slate-800'} relative`}>
+            <div
+              key={bIdx}
+              className={`grid grid-cols-3 gap-0.5 p-0.5 rounded transition-all ${
+                isAct && isWon === 0
+                  ? 'bg-amber-400 ring-2 ring-amber-400'
+                  : 'bg-slate-800'
+              } relative overflow-hidden`}
+            >
               {isWon !== 0 && (
-                <div className="absolute inset-0 flex items-center justify-center z-10 bg-black/70 rounded backdrop-blur-[1px]">
-                  {isWon === 1 && <span className="text-4xl text-blue-500 font-bold drop-shadow-[0_0_5px_rgba(59,130,246,0.8)]">O</span>}
-                  {isWon === 2 && <span className="text-4xl text-red-500 font-bold drop-shadow-[0_0_5px_rgba(239,68,68,0.8)]">X</span>}
+                <div className="absolute inset-0 flex items-center justify-center z-10 bg-black/75 rounded backdrop-blur-[1px] transition-opacity duration-300">
+                  {isWon === 1 && <span className="text-4xl text-blue-400 font-bold drop-shadow-[0_0_8px_rgba(59,130,246,0.9)] animate-pulse">O</span>}
+                  {isWon === 2 && <span className="text-4xl text-red-400 font-bold drop-shadow-[0_0_8px_rgba(239,68,68,0.9)] animate-pulse">X</span>}
                   {isWon === 3 && <span className="text-4xl text-slate-400 font-bold">-</span>}
                 </div>
               )}
-              {sub.map((cell, cIdx) => (
-                <div key={cIdx} onClick={() => onClick(bIdx, cIdx)} className="bg-[#050811] flex items-center justify-center cursor-pointer text-sm sm:text-lg font-bold">
-                  {cell === 1 && <span className="text-blue-500">O</span>}
-                  {cell === 2 && <span className="text-red-500">X</span>}
-                </div>
-              ))}
+              {sub.map((cell, cIdx) => {
+                const isJustMoved = lastMove?.bIdx === bIdx && lastMove?.cIdx === cIdx;
+                const canClickCell = isPlayableBlock && cell === 0;
+
+                return (
+                  <button
+                    key={cIdx}
+                    type="button"
+                    disabled={!canClickCell}
+                    onClick={() => onClick(bIdx, cIdx)}
+                    className={`bg-[#050811] flex items-center justify-center text-sm sm:text-lg font-bold rounded-[2px] transition-colors ${
+                      canClickCell ? 'cursor-pointer hover:bg-slate-900' : 'cursor-default'
+                    }`}
+                  >
+                    {cell === 1 && (
+                      <span className={`text-blue-400 leading-none transition-transform duration-200 ${isJustMoved ? 'scale-125' : ''}`}>
+                        O
+                      </span>
+                    )}
+                    {cell === 2 && (
+                      <span className={`text-red-400 leading-none transition-transform duration-200 ${isJustMoved ? 'scale-125' : ''}`}>
+                        X
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           );
         })}
       </div>
-      <div className="text-[10px] text-slate-400 mt-2 text-center px-4">ผู้เล่น 1 (สีน้ำเงิน O), ผู้เล่น 2 (สีแดง X)</div>
+
+      <div className="text-[10px] text-slate-400 mt-1 text-center px-4">
+        ผู้เล่น 1 (สีน้ำเงิน O), ผู้เล่น 2 (สีแดง X)
+      </div>
     </div>
   );
 }
