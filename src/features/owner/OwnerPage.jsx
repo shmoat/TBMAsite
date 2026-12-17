@@ -6,7 +6,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useUI } from '../../contexts/UIContext';
 import { Avatar, RoleBadge, TagBadges, Modal, getStatusInfo } from '../../components/BasicUI';
 import { AuditLogPanel } from '../../components/AuditLogPanel';
-import OwnerDmGamesLab from '../../OwnerDmGamesLab';
+import OwnerDmGamesLab from './OwnerDmGamesLab';
 
 export default function OwnerPage({
   posts = [],
