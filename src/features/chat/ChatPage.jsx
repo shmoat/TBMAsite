@@ -9,6 +9,8 @@ import { longPressProps } from '../../components/ContextMenu';
 import { formatMuteUntil } from '../../components/MuteDurationModal';
 import { KrathongSVG } from '../../components/KrathongSVG';
 import ChatModals from './ChatModals';
+import DmExtrasModal from '../../components/DmExtrasModal';
+
 
 const ChatGameModal = lazy(() => import('./ChatGameModal'));
 
@@ -37,8 +39,10 @@ export default function ChatPage({
   onOpenMemberMenu,
   voiceStageSlot = null
 }) {
+
   const { activeMembers, currentUser, isModOrAdmin, getAuthor, updateActivity } = useAuth();
   const { openZoom, openAppMenu, openMemberProfile } = useUI();
+  const [dmExtrasTab, setDmExtrasTab] = useState(null); // null | 'gift' | 'watch' | 'studio' | 'media'
 
   const [leftOpen, setLeftOpen] = useState(() => window.innerWidth >= 1024);
   const [rightOpen, setRightOpen] = useState(() => window.innerWidth >= 1024);
@@ -779,6 +783,18 @@ export default function ChatPage({
                 </>
               )}
             </div>
+            
+            {activeRoom.type === 'dm' && currentUser && (
+              <button
+                type="button"
+                onClick={() => setDmExtrasTab('gift')}
+                className="px-2.5 py-1.5 rounded-lg bg-[#0F2547] hover:bg-sky-600 text-sky-200 hover:text-white border border-sky-500/40 text-[11px] font-bold transition flex items-center gap-1.5 shrink-0 shadow-sm"
+                title="การ์ด / ของขวัญ / Watch Together / วาดรูป & โน้ตคู่ / คลังสื่อ"
+              >
+                <span>✨</span>
+                <span className="hidden md:inline">DM Extras</span>
+              </button>
+            )}
 
             <button type="button" onClick={() => setRightOpen(!rightOpen)} className={`w-8 h-8 md:w-auto md:px-3 md:py-1.5 rounded-full md:rounded-lg font-bold flex items-center justify-center gap-2 transition-colors shrink-0 shadow-md border ${!rightOpen ? 'bg-sky-500 text-white border-sky-400' : 'bg-[#0F2547] text-slate-300 border-[#1E3A5F] hover:bg-slate-200 hover:text-black'}`} title={rightOpen ? 'ซ่อนแถบสมาชิก (ขวา)' : 'แสดงแถบสมาชิก (ขวา)'}>
               <i className={`fas ${rightOpen ? 'fa-angle-double-right' : 'fa-users'}`}></i>
@@ -1003,6 +1019,76 @@ export default function ChatPage({
                   <button type="button" onClick={() => onOpenLoyKrathong?.()} className="py-2 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#040914] font-bold text-xs self-start hover:scale-105 transition-transform flex items-center gap-1.5 shadow">
                     <span>🪷</span> ไปลอยกระทง &amp; เสี่ยงเซียมซี
                   </button>
+                </div>
+              );
+            }
+
+            if (msg.isDmGift && msg.giftData) {
+              const pa = getAuthor(msg.senderId);
+              return (
+                <div key={msg.id} className="p-3.5 rounded-2xl border border-amber-400/50 bg-gradient-to-br from-amber-950/50 to-[#0B1325] flex items-center gap-3 shadow-lg max-w-sm">
+                  <div className="text-3xl shrink-0">{msg.giftData.emoji}</div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-bold text-amber-300">{pa.displayName}</span>
+                      <span className="text-[10px] text-slate-400">{tStr}</span>
+                    </div>
+                    <div className="text-xs font-bold text-white mt-0.5">มอบของขวัญ: {msg.giftData.name}</div>
+                    {msg.giftData.note && <div className="text-xs text-amber-100/90 mt-0.5 break-words">"{msg.giftData.note}"</div>}
+                  </div>
+                </div>
+              );
+            }
+
+            if (msg.isDmCard && msg.cardData) {
+              const pa = getAuthor(msg.senderId);
+              return (
+                <div key={msg.id} className="p-3.5 rounded-2xl border border-sky-400/50 bg-gradient-to-br from-sky-950/60 to-indigo-950/70 flex flex-col gap-1.5 shadow-lg max-w-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-200 border border-sky-400/40">
+                      {msg.cardData.badge || '💌 การ์ด'}
+                    </span>
+                    <span className="text-[10px] text-slate-400">{tStr}</span>
+                  </div>
+                  <div className="text-xs font-bold text-white">{msg.cardData.title}</div>
+                  <div className="text-xs text-slate-100 whitespace-pre-line bg-[#050811]/60 p-2.5 rounded-xl border border-white/10">
+                    {msg.cardData.message}
+                  </div>
+                  <div className="text-[10px] text-sky-300 text-right">จาก {pa.displayName}</div>
+                </div>
+              );
+            }
+
+            if (msg.isDoodle && msg.doodleImageUrl) {
+              const pa = getAuthor(msg.senderId);
+              return (
+                <div key={msg.id} className="p-3 rounded-2xl border border-emerald-400/50 bg-[#0B1325] flex flex-col gap-2 shadow-lg max-w-sm">
+                  <div className="flex items-center gap-2">
+                    <Avatar user={pa} size="xs" />
+                    <span className="text-xs font-bold text-emerald-300">{pa.displayName}</span>
+                    <span className="text-[10px] text-slate-400">{tStr}</span>
+                  </div>
+                  <img
+                    src={msg.doodleImageUrl}
+                    alt="Doodle"
+                    onClick={() => openZoom(msg.doodleImageUrl)}
+                    className="w-full rounded-xl border border-[#1E3A5F] bg-[#050811] cursor-pointer object-contain max-h-56"
+                  />
+                </div>
+              );
+            }
+
+            if (msg.isSharedNoteCard && msg.noteText) {
+              const pa = getAuthor(msg.senderId);
+              return (
+                <div key={msg.id} className="p-3.5 rounded-2xl border border-amber-400/40 bg-[#0B1325] flex flex-col gap-1.5 shadow-lg max-w-sm">
+                  <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                    <span className="font-bold text-amber-300">📝 โน้ตคู่โดย {pa.displayName}</span>
+                    <span>{tStr}</span>
+                  </div>
+                  <div className="text-xs text-slate-100 whitespace-pre-line bg-[#050811] p-2.5 rounded-xl border border-[#1E3A5F]">
+                    {msg.noteText}
+                  </div>
                 </div>
               );
             }
@@ -1554,6 +1640,15 @@ export default function ChatPage({
         showLinkModal={showLinkModal} setShowLinkModal={setShowLinkModal}
         onAttachLink={(att) => setChatAtts((prev) => [...prev, att])}
       />
+      {dmExtrasTab && activeRoom.type === 'dm' && (
+        <DmExtrasModal
+          initialTab={dmExtrasTab}
+          onClose={() => setDmExtrasTab(null)}
+          activeRoom={activeRoom}
+          roomKey={roomKey}
+          messages={roomMsgs}
+        />
+      )}
     </div>
   );
 }
