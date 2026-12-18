@@ -1533,6 +1533,17 @@ export default function ChristmasTreePage({
   const [ghostOrnaments, setGhostOrnaments] = useState([]);
   const [ghostLoading, setGhostLoading] = useState(false);
 
+  const ghostUnlockYear = currentYear + 1; // เปิดใช้จริงปีหน้าเมื่อทุกคนมีประวัติต้นไม้
+  const isGhostUnlocked = currentYear >= ghostUnlockYear || Boolean(isOwnerPreviewUnlock);
+
+  useEffect(() => {
+    if (!isGhostUnlocked && ghostYear !== null) {
+      setGhostYear(null);
+      setGhostOrnaments([]);
+    }
+  }, [isGhostUnlocked, ghostYear]);
+
+
   const basePersonalCode = useMemo(() => {
     const raw = activePersonalCode || (currentUser ? myMemberTree?.code : guestTrees[currentYear]?.code) || null;
     return raw ? String(raw).replace(/-T2$/i, '') : null;
@@ -2067,33 +2078,40 @@ export default function ChristmasTreePage({
                       <span className="hidden sm:inline">เขย่า</span>
                     </button>
 
-                    <div className="flex items-center bg-[#040D0E] p-0.5 rounded-xl border border-[#1E3A5F] text-[11px] font-bold">
+                    <div className="flex items-center bg-[#040D0E] p-0.5 rounded-xl border border-[#1E3A5F] text-[11px] font-bold opacity-60">
                       <button
                         type="button"
-                        onClick={() => setGhostYear((prev) => (prev === currentYear - 1 ? null : currentYear - 1))}
+                        disabled={!isGhostUnlocked}
+                        onClick={() => isGhostUnlocked && setGhostYear((prev) => (prev === currentYear - 1 ? null : currentYear - 1))}
                         className={`px-2 py-1 rounded-lg transition-colors flex items-center gap-1 ${
-                          ghostYear === currentYear - 1
-                            ? 'bg-purple-500/30 text-purple-200 border border-purple-400/60'
-                            : 'text-slate-300 hover:text-white'
+                          !isGhostUnlocked
+                            ? 'text-slate-500 cursor-not-allowed'
+                            : ghostYear === currentYear - 1
+                              ? 'bg-purple-500/30 text-purple-200 border border-purple-400/60'
+                              : 'text-slate-300 hover:text-white'
                         }`}
-                        title="แสดงเงาต้นไม้ปีที่แล้ว"
+                        title={isGhostUnlocked ? 'แสดงเงาต้นไม้ปีที่แล้ว' : `Ghost Tree จะเปิดใช้ในปี ${ghostUnlockYear}`}
                       >
-                        <i className="fas fa-ghost text-purple-300"></i>
+                        <i className={`fas ${isGhostUnlocked ? 'fa-ghost text-purple-300' : 'fa-lock text-slate-500'}`}></i>
                         <span>{ghostLoading && ghostYear === currentYear - 1 ? '...' : currentYear - 1}</span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => setGhostYear((prev) => (prev === currentYear - 2 ? null : currentYear - 2))}
+                        disabled={!isGhostUnlocked}
+                        onClick={() => isGhostUnlocked && setGhostYear((prev) => (prev === currentYear - 2 ? null : currentYear - 2))}
                         className={`px-2 py-1 rounded-lg transition-colors ${
-                          ghostYear === currentYear - 2
-                            ? 'bg-purple-500/30 text-purple-200 border border-purple-400/60'
-                            : 'text-slate-400 hover:text-white'
+                          !isGhostUnlocked
+                            ? 'text-slate-500 cursor-not-allowed'
+                            : ghostYear === currentYear - 2
+                              ? 'bg-purple-500/30 text-purple-200 border border-purple-400/60'
+                              : 'text-slate-400 hover:text-white'
                         }`}
-                        title="แสดงเงาต้นไม้ย้อนหลัง 2 ปี"
+                        title={isGhostUnlocked ? 'แสดงเงาต้นไม้ย้อนหลัง 2 ปี' : `Ghost Tree จะเปิดใช้ในปี ${ghostUnlockYear}`}
                       >
                         {ghostLoading && ghostYear === currentYear - 2 ? '...' : currentYear - 2}
                       </button>
                     </div>
+
 
                     {((activeTab === 'personal' && personalTreeMeta && !personalTreeMeta.notFound) || activeTab === 'assoc') && (
                       <button type="button" onClick={() => setShareModalOpen(true)} className="px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 bg-[#040D0E] text-amber-200 border-amber-500/60 hover:bg-amber-400 hover:text-[#040D0E] shadow">
@@ -2593,6 +2611,15 @@ export function MyChristmasTreeArchiveModal({ isOpen, onClose, archivedTrees = [
       }, () => {});
     return () => unsub();
   }, [isOpen, selectedTree]);
+
+
+  useEffect(() => {
+    if (!isGhostUnlocked || !ghostYear) {
+      setGhostOrnaments([]);
+      setGhostLoading(false);
+      return;
+    }
+  }, [isGhostUnlocked, ghostYear, activeTab, basePersonalCode]);
 
   if (!isOpen) return null;
 
