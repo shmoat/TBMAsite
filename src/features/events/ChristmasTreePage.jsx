@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useId } from 'react';
 import { db, svrTs } from '../../lib/firebase';
-import { getBkkNow, useStickyState, playGameSfx } from '../../lib/utils';
+import { getBkkNow, useStickyState, playGameSfx, uploadChunked } from '../../lib/utils';
 import { useAuth } from '../../contexts/AuthContext';
 import { useUI } from '../../contexts/UIContext';
 import { Modal } from '../../components/BasicUI';
@@ -60,6 +60,26 @@ const getTreePairCodes = (codeOrYear, mode = 'personal') => {
   };
 };
 
+const dataUrlToResizedFile = (dataUrl, filename = 'xmas-doodle.png', maxSide = 240) => {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxSide / Math.max(img.width || maxSide, img.height || maxSide));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round((img.width || maxSide) * scale));
+      canvas.height = Math.max(1, Math.round((img.height || maxSide) * scale));
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob((blob) => {
+        if (!blob) return reject(new Error('แปลงรูปวาดไม่สำเร็จ'));
+        resolve(new File([blob], filename, { type: 'image/png' }));
+      }, 'image/png', 0.9);
+    };
+    img.onerror = () => reject(new Error('โหลดรูปวาดไม่สำเร็จ'));
+    img.src = dataUrl;
+  });
+};
+
 const FAIRY_LIGHTS = [
   { x: 180, y: 98, c: '#FEF08A', d: '0s' },
   { x: 152, y: 132, c: '#38BDF8', d: '0.4s' },
@@ -79,8 +99,9 @@ const FAIRY_LIGHTS = [
 ];
 
 function XmasOrnamentSVG({ shape = 'bauble', colorId = 'crimson', size = 34 }) {
+  const uid = useId().replace(/:/g, '');
   const c = XMAS_COLORS.find((x) => x.id === colorId) || XMAS_COLORS[0];
-  const gradId = `ornGrad-${shape}-${colorId}`;
+  const gradId = `ornGrad-${shape}-${colorId}-${uid}`;
 
   return (
     <svg width={size} height={size * 1.1} viewBox="0 0 40 44" fill="none" className="drop-shadow-[0_4px_7px_rgba(0,0,0,0.75)]">
@@ -180,6 +201,202 @@ function XmasOrnamentSVG({ shape = 'bauble', colorId = 'crimson', size = 34 }) {
   );
 }
 
+function VoiceOrnamentPlayer({ url, duration = 0, label = 'ฟังเสียงอวยพร' }) {
+  const audioRef = useRef(null);
+  const [playing, setPlaying] = useState(false);
+
+  useEffect(() => {
+    const el = audioRef.current;
+    return () => {
+      if (el) {
+        try { el.pause(); } catch {}
+      }
+    };
+  }, [url]);
+
+  const togglePlay = () => {
+    const el = audioRef.current;
+    if (!el) return;
+    if (playing) {
+      el.pause();
+      setPlaying(false);
+    } else {
+      el.play().then(() => setPlaying(true)).catch(() => {});
+    }
+  };
+
+  return (
+    <div className="flex items-center gap-2.5 p-2 rounded-xl bg-[#081C1B] border border-sky-400/40">
+      <audio
+        ref={audioRef}
+        src={url}
+        preload="none"
+        onEnded={() => setPlaying(false)}
+        onPause={() => setPlaying(false)}
+      />
+      <button
+        type="button"
+        onClick={togglePlay}
+        className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-all ${
+          playing
+            ? 'bg-amber-400 text-[#040D0E] shadow-[0_0_12px_rgba(251,191,36,0.85)]'
+            : 'bg-sky-500 text-white hover:bg-sky-400'
+        }`}
+        title={label}
+      >
+        <i className={`fas ${playing ? 'fa-pause' : 'fa-play'} text-[11px]`} />
+      </button>
+      <div className="flex-1 flex items-center gap-1 h-5">
+        {[35, 65, 95, 50, 80, 40, 100, 60, 75, 45, 90, 55].map((h, i) => (
+          <span
+            key={i}
+            style={{
+              height: `${h}%`,
+              animationDelay: `${i * 0.08}s`
+            }}
+            className={`w-1 rounded-full transition-all ${
+              playing ? 'bg-amber-300 animate-pulse' : 'bg-sky-300/60'
+            }`}
+          />
+        ))}
+      </div>
+      <span className="text-[10px] font-mono text-slate-300 shrink-0">
+        {duration > 0 ? `${duration}s` : 'Voice'}
+      </span>
+    </div>
+  );
+}
+
+function DoodlePadModal({ isOpen, onClose, initialDataUrl, onSave }) {
+  const canvasRef = useRef(null);
+  const drawingRef = useRef(false);
+  const [penColor, setPenColor] = useState('#FEF08A');
+  const [penSize, setPenSize] = useState(5);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (initialDataUrl) {
+      const img = new Image();
+      img.onload = () => ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      img.src = initialDataUrl;
+    }
+  }, [isOpen, initialDataUrl]);
+
+  if (!isOpen) return null;
+
+  const getPos = (e) => {
+    const canvas = canvasRef.current;
+    const rect = canvas.getBoundingClientRect();
+    const clientX = e.touches?.[0]?.clientX ?? e.clientX;
+    const clientY = e.touches?.[0]?.clientY ?? e.clientY;
+    return {
+      x: ((clientX - rect.left) / rect.width) * canvas.width,
+      y: ((clientY - rect.top) / rect.height) * canvas.height
+    };
+  };
+
+  const handleDown = (e) => {
+    const ctx = canvasRef.current?.getContext('2d');
+    if (!ctx) return;
+    drawingRef.current = true;
+    const { x, y } = getPos(e);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+  };
+
+  const handleMove = (e) => {
+    if (!drawingRef.current) return;
+    const ctx = canvasRef.current?.getContext('2d');
+    if (!ctx) return;
+    const { x, y } = getPos(e);
+    ctx.strokeStyle = penColor;
+    ctx.lineWidth = penSize;
+    ctx.lineTo(x, y);
+    ctx.stroke();
+  };
+
+  const handleUp = () => {
+    drawingRef.current = false;
+  };
+
+  const handleClear = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+  };
+
+  const handleSave = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    onSave(canvas.toDataURL('image/png'));
+    onClose();
+  };
+
+  const palette = ['#FEF08A', '#FDA4AF', '#7DD3FC', '#6EE7B7', '#FFFFFF', '#F59E0B'];
+
+  return (
+    <Modal title="วาดสติกเกอร์ของประดับ (Doodle)" onClose={onClose} maxW="max-w-sm">
+      <div className="space-y-3 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            {palette.map((hex) => (
+              <button
+                key={hex}
+                type="button"
+                onClick={() => setPenColor(hex)}
+                className={`w-6 h-6 rounded-full border ${penColor === hex ? 'border-white scale-110' : 'border-white/25'}`}
+                style={{ backgroundColor: hex }}
+              />
+            ))}
+          </div>
+          <div className="flex items-center gap-1 bg-[#040D0E] px-2 py-1 rounded-lg border border-[#1E3A5F]">
+            {[3, 6, 10].map((sz) => (
+              <button
+                key={sz}
+                type="button"
+                onClick={() => setPenSize(sz)}
+                className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${penSize === sz ? 'bg-amber-400 text-[#040D0E] font-bold' : 'text-slate-300'}`}
+              >
+                {sz}px
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-[#040D0E] border border-amber-500/40 p-2 flex justify-center">
+          <canvas
+            ref={canvasRef}
+            width={240}
+            height={240}
+            onMouseDown={handleDown}
+            onMouseMove={handleMove}
+            onMouseUp={handleUp}
+            onMouseLeave={handleUp}
+            onTouchStart={handleDown}
+            onTouchMove={handleMove}
+            onTouchEnd={handleUp}
+            className="w-60 h-60 rounded-xl bg-[#081C1B] touch-none cursor-crosshair"
+          />
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          <button type="button" onClick={handleClear} className="btn-d py-2 text-xs">ล้างกระดาน</button>
+          <button type="button" onClick={handleSave} className="col-span-2 btn-w py-2 text-xs font-bold">
+            ใช้ภาพวาดนี้แขวนบนต้นไม้
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 const SNOWFLAKES = Array.from({ length: 28 }, (_, i) => ({
   id: i,
   left: `${(i * 37) % 100}%`,
@@ -243,6 +460,7 @@ function SnowfallLayer({ flurry = false }) {
 
 function XmasTreeCanvas({
   ornaments,
+  ghostOrnaments = [],
   selectedId,
   onSelectOrnament,
   selectedSlotIdx,
@@ -428,6 +646,27 @@ function XmasTreeCanvas({
         </g>
       </svg>
 
+      {ghostOrnaments.length > 0 && (
+        <div className="pointer-events-none absolute inset-0 z-10 opacity-35 mix-blend-screen">
+          {ghostOrnaments.slice(0, MAX_TREE_SLOTS).map((gOrn, idx) => {
+            const slot = XMAS_SLOTS[(gOrn.slotIdx ?? idx) % MAX_TREE_SLOTS];
+            return (
+              <div
+                key={`ghost-${gOrn.id || idx}`}
+                style={{ left: `${slot.x}%`, top: `${slot.y}%` }}
+                className="absolute -translate-x-1/2 -translate-y-1/2 scale-90 grayscale blur-[0.4px]"
+              >
+                {gOrn.doodleUrl ? (
+                  <img src={gOrn.doodleUrl} alt="" className="w-8 h-8 rounded-full object-contain opacity-70" />
+                ) : (
+                  <XmasOrnamentSVG shape={gOrn.shape} colorId={gOrn.color} size={28} />
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {onSelectSlot &&
         XMAS_SLOTS.map((slot, idx) => {
           if (occupiedSlotSet.has(idx)) return null;
@@ -455,7 +694,11 @@ function XmasTreeCanvas({
           style={{ left: `${previewSlot.x}%`, top: `${previewSlot.y}%` }}
           className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 z-20 opacity-65 scale-110 animate-pulse"
         >
-          <XmasOrnamentSVG shape={previewConfig.shape} colorId={previewConfig.color} size={32} />
+          {previewConfig.doodleUrl ? (
+            <img src={previewConfig.doodleUrl} alt="" className="w-8 h-8 rounded-full object-contain" />
+          ) : (
+            <XmasOrnamentSVG shape={previewConfig.shape} colorId={previewConfig.color} size={32} />
+          )}
         </div>
       )}
 
@@ -509,7 +752,15 @@ function XmasTreeCanvas({
             className={`absolute transition-shadow duration-200 hover:z-30 cursor-pointer rounded-full p-0.5 ${isSel ? 'z-30 ring-2 ring-amber-300 bg-amber-400/20' : 'z-20'} ${isMentioningMe ? 'ring-2 ring-amber-400 shadow-[0_0_16px_rgba(251,191,36,0.9)]' : ''} ${isShakingPick ? 'z-30 ring-2 ring-sky-300 shadow-[0_0_18px_rgba(125,211,252,0.95)]' : ''}`}
             title={canReadWishes ? `คำอวยพรจาก ${orn.isAnonymous ? 'ผู้ส่งนิรนาม' : orn.senderName}` : 'ปิดผนึกถึง 25 ธ.ค. 00:00 น.'}
           >
-            <XmasOrnamentSVG shape={orn.shape} colorId={orn.color} size={32} />
+            {orn.doodleUrl ? (
+              <img
+                src={orn.doodleUrl}
+                alt="Doodle ornament"
+                className="w-9 h-9 rounded-full object-contain drop-shadow-[0_4px_7px_rgba(0,0,0,0.75)]"
+              />
+            ) : (
+              <XmasOrnamentSVG shape={orn.shape} colorId={orn.color} size={32} />
+            )}
           </button>
         );
       })}
@@ -909,13 +1160,11 @@ function XmasShareModal({
     setTimeout(() => setCopied(false), 2200);
   };
 
-  // แชร์สตอรี่ใช้ต้นที่ 1 เสมอ แต่ลิงก์/QR นำไปสู่ต้นที่ว่างอัตโนมัติ
   const handleOpenStoryView = async () => {
     setView('story');
     setStoryLoading(true);
     const t1Meta = storyTreeMeta || treeMeta;
-    const t1Ornaments = storyOrnaments.length > 0 || !storyTreeMeta ? storyOrnaments : ornaments;
-    const url = await generateXmasStoryDataUrl(t1Meta, t1Ornaments, shareUrl, themeMode);
+    const url = await generateXmasStoryDataUrl(t1Meta, storyOrnaments, shareUrl, themeMode);
     setStoryImg(url);
     setStoryLoading(false);
   };
@@ -1161,7 +1410,7 @@ export default function ChristmasTreePage({
   const [selectedTreeNum, setSelectedTreeNum] = useState(1);
 
   const [selectedOrn, setSelectedOrn] = useState(null);
-  const [displayMode, setDisplayMode] = useState('tree'); // 'tree' | 'list'
+  const [displayMode, setDisplayMode] = useState('tree');
   const [onlyMentionedInList, setOnlyMentionedInList] = useState(false);
 
   const [newTreeOwnerName, setNewTreeOwnerName] = useState('');
@@ -1185,7 +1434,105 @@ export default function ChristmasTreePage({
   const [mentionQuery, setMentionQuery] = useState('');
   const [countdown, setCountdown] = useState('');
 
-  // รหัสคู่ต้นไม้ (ต้นที่ 1 และต้นที่ 2) สำหรับแท็บปัจจุบัน
+  // Voice Ornament (สูงสุด 15 วินาที)
+  const [voiceUrl, setVoiceUrl] = useState('');
+  const [voiceDuration, setVoiceDuration] = useState(0);
+  const [isRecVoice, setIsRecVoice] = useState(false);
+  const [voiceUploading, setVoiceUploading] = useState(false);
+  const voiceRecorderRef = useRef(null);
+  const voiceChunksRef = useRef([]);
+  const voiceTimerRef = useRef(null);
+  const voiceSecRef = useRef(0);
+  const isRecVoiceRef = useRef(false);
+
+  const releaseVoiceStream = (rec) => {
+    try {
+      rec?.stream?.getTracks?.().forEach((t) => t.stop());
+    } catch {}
+  };
+
+  const stopVoiceRecord = () => {
+    if (voiceTimerRef.current) {
+      clearInterval(voiceTimerRef.current);
+      voiceTimerRef.current = null;
+    }
+    const rec = voiceRecorderRef.current;
+    isRecVoiceRef.current = false;
+    setIsRecVoice(false);
+    if (rec && rec.state !== 'inactive') {
+      try { rec.stop(); } catch {}
+    }
+    releaseVoiceStream(rec);
+  };
+
+  const startVoiceRecord = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      let options = {};
+      if (MediaRecorder.isTypeSupported('audio/webm')) options = { mimeType: 'audio/webm' };
+      else if (MediaRecorder.isTypeSupported('audio/mp4')) options = { mimeType: 'audio/mp4' };
+
+      const rec = new MediaRecorder(stream, options);
+      voiceRecorderRef.current = rec;
+      voiceChunksRef.current = [];
+      voiceSecRef.current = 0;
+      setVoiceDuration(0);
+
+      rec.ondataavailable = (ev) => {
+        if (ev.data.size > 0) voiceChunksRef.current.push(ev.data);
+      };
+      rec.onstop = async () => {
+        releaseVoiceStream(rec);
+        isRecVoiceRef.current = false;
+        setIsRecVoice(false);
+        if (!voiceChunksRef.current.length) return;
+        const mime = rec.mimeType || options.mimeType || 'audio/mp4';
+        const ext = mime.includes('webm') ? 'webm' : 'm4a';
+        const blob = new Blob(voiceChunksRef.current, { type: mime });
+        const file = new File([blob], `xmas-voice.${ext}`, { type: mime });
+        setVoiceUploading(true);
+        try {
+          const att = await uploadChunked(file);
+          setVoiceUrl(att.url || '');
+          setVoiceDuration(voiceSecRef.current || 1);
+        } catch (err) {
+          alert(err?.message || 'อัปโหลดเสียงไม่สำเร็จ');
+        }
+        setVoiceUploading(false);
+      };
+
+      rec.start();
+      isRecVoiceRef.current = true;
+      setIsRecVoice(true);
+      voiceTimerRef.current = setInterval(() => {
+        voiceSecRef.current += 1;
+        setVoiceDuration(voiceSecRef.current);
+        if (voiceSecRef.current >= 15) stopVoiceRecord();
+      }, 1000);
+    } catch {
+      alert('กรุณาอนุญาตการเข้าถึงไมโครโฟนเพื่ออัดเสียงอวยพรครับ');
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (voiceTimerRef.current) clearInterval(voiceTimerRef.current);
+      const rec = voiceRecorderRef.current;
+      isRecVoiceRef.current = false;
+      if (rec && rec.state !== 'inactive') {
+        try { rec.stop(); } catch {}
+      }
+      releaseVoiceStream(rec);
+    };
+  }, []);
+
+  const [doodleOpen, setDoodleOpen] = useState(false);
+  const [doodleDataUrl, setDoodleDataUrl] = useState('');
+
+  const [ghostYear, setGhostYear] = useState(null);
+  const [ghostOrnaments, setGhostOrnaments] = useState([]);
+  const [ghostLoading, setGhostLoading] = useState(false);
+
   const basePersonalCode = useMemo(() => {
     const raw = activePersonalCode || (currentUser ? myMemberTree?.code : guestTrees[currentYear]?.code) || null;
     return raw ? String(raw).replace(/-T2$/i, '') : null;
@@ -1199,7 +1546,6 @@ export default function ChristmasTreePage({
   const isTree1Full = tree1Ornaments.length >= MAX_TREE_SLOTS;
   const hasTree2 = Boolean(personalTree2Meta && !personalTree2Meta.notFound) || tree2Ornaments.length > 0 || (activeTab === 'assoc' && isTree1Full);
 
-  // สลับไปต้นที่ 2 อัตโนมัติเมื่อต้นที่ 1 เต็ม
   useEffect(() => {
     if (isTree1Full) {
       setSelectedTreeNum(2);
@@ -1211,7 +1557,6 @@ export default function ChristmasTreePage({
   const activeTreeCode = selectedTreeNum === 2 && currentTree2Code ? currentTree2Code : currentTree1Code;
   const ornaments = selectedTreeNum === 2 && currentTree2Code ? tree2Ornaments : tree1Ornaments;
 
-  // รวมทุกต้นในโหมด List View เรียงตามเวลา
   const combinedOrnaments = useMemo(() => {
     const t1List = tree1Ornaments.map((o) => ({ ...o, _treeNum: 1 }));
     const t2List = tree2Ornaments.map((o) => ({ ...o, _treeNum: 2 }));
@@ -1296,7 +1641,6 @@ export default function ChristmasTreePage({
     return () => unsub();
   }, [currentUser, currentYear]);
 
-  // โหลด metadata ของต้นที่ 1 และต้นที่ 2 สำหรับต้นไม้ส่วนตัว
   useEffect(() => {
     if (activeTab !== 'personal' || !personalTree1Code) {
       setPersonalTreeMeta(null);
@@ -1321,7 +1665,6 @@ export default function ChristmasTreePage({
     };
   }, [activeTab, personalTree1Code, personalTree2Code]);
 
-  // โหลดของประดับของทั้งต้นที่ 1 และต้นที่ 2 พร้อมกัน
   useEffect(() => {
     if (!currentTree1Code) { setTree1Ornaments([]); return; }
     const unsub1 = db.collection('bma_xmas_ornaments')
@@ -1343,6 +1686,34 @@ export default function ChristmasTreePage({
       unsub2();
     };
   }, [currentTree1Code, currentTree2Code]);
+
+  useEffect(() => {
+    if (!ghostYear) {
+      setGhostOrnaments([]);
+      setGhostLoading(false);
+      return;
+    }
+    const ghostCode = activeTab === 'assoc'
+      ? getTreePairCodes(ghostYear, 'assoc').tree1Code
+      : (basePersonalCode ? String(basePersonalCode).replace(/^X\d{2}-/, `X${String(ghostYear).slice(-2)}-`) : null);
+
+    if (!ghostCode) {
+      setGhostOrnaments([]);
+      return;
+    }
+
+    setGhostLoading(true);
+    const unsub = db.collection('bma_xmas_ornaments')
+      .where('treeCode', '==', ghostCode)
+      .onSnapshot(
+        (s) => {
+          setGhostOrnaments(s.docs.map((d) => d.data()));
+          setGhostLoading(false);
+        },
+        () => setGhostLoading(false)
+      );
+    return () => unsub();
+  }, [ghostYear, activeTab, basePersonalCode]);
 
   useEffect(() => {
     setSelectedOrn(null);
@@ -1369,7 +1740,6 @@ export default function ChristmasTreePage({
     });
   };
 
-  // เมื่อต้นที่ 1 เต็ม 24 ชิ้น ให้สร้างเอกสารต้นที่ 2 อัตโนมัติหากยังไม่มี
   useEffect(() => {
     if (!isTree1Full || !currentTree1Code || !currentTree2Code) return;
     const metaSrc = activeTab === 'personal' && personalTreeMeta && !personalTreeMeta.notFound
@@ -1420,7 +1790,7 @@ export default function ChristmasTreePage({
         guestToken,
         createdAt: new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }),
         timestamp: Date.now(),
-        serverCreatedAt: svrTs()
+        serverCreatedAt: svrTs(),
       };
 
       await db.collection('bma_xmas_trees').doc(code).set(payload);
@@ -1454,6 +1824,17 @@ export default function ChristmasTreePage({
         await ensureTree2Exists(currentTree1Code, currentTree2Code, personalTreeMeta, currentYear);
       }
 
+      let finalDoodleUrl = null;
+      if (doodleDataUrl) {
+        try {
+          const doodleFile = await dataUrlToResizedFile(doodleDataUrl, `xmas-doodle-${Date.now()}.png`, 240);
+          const att = await uploadChunked(doodleFile);
+          finalDoodleUrl = att?.url || doodleDataUrl;
+        } catch {
+          finalDoodleUrl = doodleDataUrl;
+        }
+      }
+
       const mentions = (activeTab === 'assoc' && currentUser)
         ? Array.from(new Set(msg.match(/(@\[[^\]]+\]|@[a-zA-Z0-9_&-]+)/g) || []))
         : [];
@@ -1475,7 +1856,10 @@ export default function ChristmasTreePage({
         slotIdx: resolvedSlotIdx,
         createdAt: new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }),
         timestamp: Date.now(),
-        serverCreatedAt: svrTs()
+        serverCreatedAt: svrTs(),
+        voiceUrl: voiceUrl || null,
+        voiceDuration: voiceUrl ? (voiceDuration || 1) : 0,
+        doodleUrl: finalDoodleUrl
       };
 
       await db.collection('bma_xmas_ornaments').doc(id).set(payload);
@@ -1486,6 +1870,9 @@ export default function ChristmasTreePage({
       setMentionOpen(false);
       setSelectedOrn(payload);
       setSelectedSlotIdx(null);
+      setVoiceUrl('');
+      setVoiceDuration(0);
+      setDoodleDataUrl('');
     } catch {
       alert('ไม่สามารถแขวนของประดับได้ กรุณาลองใหม่อีกครั้ง');
     }
@@ -1502,7 +1889,6 @@ export default function ChristmasTreePage({
     return list.filter((x) => x.label.toLowerCase().includes(mentionQuery) || x.sub.toLowerCase().includes(mentionQuery)).slice(0, 12);
   };
 
-  // ลิงก์แชร์และ QR นำไปสู่ต้นไม้ที่ว่างอยู่โดยอัตโนมัติ (ต้นที่ 1 ก่อน ถ้าเต็มไปต้นที่ 2)
   const shareTargetCode = isTree1Full && currentTree2Code ? currentTree2Code : currentTree1Code;
   const shareStoryMeta = activeTab === 'assoc'
     ? { code: assocTree1Code, year: currentYear, ownerName: `สมาคม (${currentYear})` }
@@ -1681,6 +2067,34 @@ export default function ChristmasTreePage({
                       <span className="hidden sm:inline">เขย่า</span>
                     </button>
 
+                    <div className="flex items-center bg-[#040D0E] p-0.5 rounded-xl border border-[#1E3A5F] text-[11px] font-bold">
+                      <button
+                        type="button"
+                        onClick={() => setGhostYear((prev) => (prev === currentYear - 1 ? null : currentYear - 1))}
+                        className={`px-2 py-1 rounded-lg transition-colors flex items-center gap-1 ${
+                          ghostYear === currentYear - 1
+                            ? 'bg-purple-500/30 text-purple-200 border border-purple-400/60'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                        title="แสดงเงาต้นไม้ปีที่แล้ว"
+                      >
+                        <i className="fas fa-ghost text-purple-300"></i>
+                        <span>{ghostLoading && ghostYear === currentYear - 1 ? '...' : currentYear - 1}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setGhostYear((prev) => (prev === currentYear - 2 ? null : currentYear - 2))}
+                        className={`px-2 py-1 rounded-lg transition-colors ${
+                          ghostYear === currentYear - 2
+                            ? 'bg-purple-500/30 text-purple-200 border border-purple-400/60'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                        title="แสดงเงาต้นไม้ย้อนหลัง 2 ปี"
+                      >
+                        {ghostLoading && ghostYear === currentYear - 2 ? '...' : currentYear - 2}
+                      </button>
+                    </div>
+
                     {((activeTab === 'personal' && personalTreeMeta && !personalTreeMeta.notFound) || activeTab === 'assoc') && (
                       <button type="button" onClick={() => setShareModalOpen(true)} className="px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 bg-[#040D0E] text-amber-200 border-amber-500/60 hover:bg-amber-400 hover:text-[#040D0E] shadow">
                         <i className="fas fa-share-alt"></i><span>แชร์ต้นไม้นี้</span>
@@ -1696,6 +2110,22 @@ export default function ChristmasTreePage({
                   </div>
                 )}
 
+                {ghostYear && !shakeNotice && (
+                  <div className="relative z-20 mb-2 px-3 py-1 rounded-xl bg-purple-950/60 border border-purple-400/35 text-[11px] text-purple-200 flex items-center justify-between gap-2">
+                    <span>
+                      <i className="fas fa-ghost mr-1.5 text-purple-300"></i>
+                      กำลังซ้อนเงาต้นไม้ปี <strong>{ghostYear}</strong> ({ghostOrnaments.length} ชิ้น)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setGhostYear(null)}
+                      className="text-[10px] text-purple-300 hover:text-white underline"
+                    >
+                      ซ่อน
+                    </button>
+                  </div>
+                )}
+
                 {displayMode === 'tree' ? (
                   <>
                     <div
@@ -1708,13 +2138,14 @@ export default function ChristmasTreePage({
                         onSelectOrnament={(orn) => setSelectedOrn(orn)}
                         selectedSlotIdx={resolvedSlotIdx}
                         onSelectSlot={(idx) => setSelectedSlotIdx(idx)}
-                        previewConfig={{ shape, color }}
+                        previewConfig={{ shape, color, doodleUrl: doodleDataUrl || null }}
                         highlightedOrnId={highlightedOrnId}
                         currentUser={currentUser}
                         isAssocTree={activeTab === 'assoc'}
                         canReadWishes={canReadCurrentTree}
                         themeMode={treeTheme}
                         isShaking={isShaking}
+                        ghostOrnaments={ghostOrnaments}
                       />
                     </div>
 
@@ -1727,7 +2158,15 @@ export default function ChristmasTreePage({
                         <div className="space-y-2.5 animate-fade-in">
                           <div className="flex items-center justify-between gap-2 pb-2 border-b border-amber-500/20">
                             <div className="flex items-center gap-2">
-                              <XmasOrnamentSVG shape={selectedOrn.shape} colorId={selectedOrn.color} size={24} />
+                              {selectedOrn.doodleUrl ? (
+                                <img
+                                  src={selectedOrn.doodleUrl}
+                                  alt="Doodle ornament"
+                                  className="w-7 h-7 rounded-full object-contain bg-[#081C1B] border border-amber-500/30 shrink-0"
+                                />
+                              ) : (
+                                <XmasOrnamentSVG shape={selectedOrn.shape} colorId={selectedOrn.color} size={24} />
+                              )}
                               <div>
                                 <div className="font-bold text-amber-200 flex items-center gap-1.5">
                                   <span>{selectedOrn.isAnonymous ? 'ผู้ส่งนิรนาม' : selectedOrn.senderName}</span>
@@ -1739,8 +2178,11 @@ export default function ChristmasTreePage({
                             </div>
                             <button type="button" onClick={() => setSelectedOrn(null)} className="text-slate-400 hover:text-white px-2">✕</button>
                           </div>
-                          <div className="text-slate-100 leading-relaxed">
+                          <div className="text-slate-100 leading-relaxed space-y-2">
                             <FormattedText text={selectedOrn.message} currentUser={currentUser} />
+                            {selectedOrn.voiceUrl && (
+                              <VoiceOrnamentPlayer url={selectedOrn.voiceUrl} duration={selectedOrn.voiceDuration} />
+                            )}
                           </div>
                         </div>
                       ) : (
@@ -1803,7 +2245,16 @@ export default function ChristmasTreePage({
                             >
                               <div className="flex items-center justify-between gap-2">
                                 <div className="flex items-center gap-2 min-w-0">
-                                  <XmasOrnamentSVG shape={orn.shape} colorId={orn.color} size={22} />
+                                  {orn.doodleUrl ? (
+                                    <img
+                                      src={orn.doodleUrl}
+                                      alt="Doodle ornament"
+                                      className="w-6 h-6 rounded-full object-contain bg-[#081C1B] border border-amber-500/30 shrink-0"
+                                    />
+                                  ) : (
+                                    <XmasOrnamentSVG shape={orn.shape} colorId={orn.color} size={22} />
+                                  )}
+
                                   <span className="font-bold text-amber-200 truncate">{senderLbl}</span>
                                   {orn.isGuest && <span className="text-[9px] px-1.5 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-500/30">Guest</span>}
                                   {orn.isAnonymous && <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-600">นิรนาม</span>}
@@ -1813,8 +2264,11 @@ export default function ChristmasTreePage({
                               </div>
 
                               {canReadCurrentTree ? (
-                                <div className="text-slate-100 leading-relaxed pl-7">
+                                <div className="text-slate-100 leading-relaxed pl-7 space-y-1.5">
                                   <FormattedText text={orn.message} currentUser={currentUser} />
+                                  {orn.voiceUrl && (
+                                    <VoiceOrnamentPlayer url={orn.voiceUrl} duration={orn.voiceDuration} />
+                                  )}
                                 </div>
                               ) : (
                                 <div className="text-[11px] text-slate-500 flex items-center gap-1.5 pl-7">
@@ -1842,11 +2296,14 @@ export default function ChristmasTreePage({
                     </p>
                   </div>
                   <div className="w-12 h-12 rounded-xl bg-[#040D0E] border border-amber-500/40 flex items-center justify-center shrink-0">
-                    <XmasOrnamentSVG shape={shape} colorId={color} size={34} />
+                    {doodleDataUrl ? (
+                      <img src={doodleDataUrl} alt="Doodle preview" className="w-10 h-10 rounded-lg object-contain" />
+                    ) : (
+                      <XmasOrnamentSVG shape={shape} colorId={color} size={34} />
+                    )}
                   </div>
                 </div>
 
-                {/* ป้ายบอกตำแหน่งที่เลือกบนต้นไม้ + ปุ่มสุ่มตำแหน่งว่าง */}
                 <div className="px-3 py-2 rounded-xl bg-[#040D0E] border border-amber-500/35 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-[11px] flex-wrap">
                     <i className="fas fa-map-marker-alt text-amber-300"></i>
@@ -1987,7 +2444,99 @@ export default function ChristmasTreePage({
                   )}
                 </div>
 
-                <button type="submit" disabled={sending} className="w-full py-3 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs shadow-[0_0_18px_rgba(220,38,38,0.4)] transition-all flex items-center justify-center gap-2 disabled:opacity-50">
+                <div className="p-3 rounded-xl bg-[#040D0E] border border-[#1E3A5F] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-sky-200 flex items-center gap-1.5">
+                      <i className="fas fa-microphone-alt text-sky-400"></i>
+                      เสียงอวยพร (ไม่บังคับ • สูงสุด 15 วิ)
+                    </span>
+                    {voiceUrl && (
+                      <button
+                        type="button"
+                        onClick={() => { setVoiceUrl(''); setVoiceDuration(0); }}
+                        className="text-[10px] text-red-400 hover:underline"
+                      >
+                        ลบเสียง
+                      </button>
+                    )}
+                  </div>
+
+                  {!voiceUrl ? (
+                    <button
+                      type="button"
+                      disabled={voiceUploading}
+                      onClick={isRecVoice ? stopVoiceRecord : startVoiceRecord}
+                      className={`w-full py-2 rounded-xl text-[11px] font-bold border transition-all flex items-center justify-center gap-2 ${
+                        isRecVoice
+                          ? 'bg-red-950/70 border-red-400 text-red-200 animate-pulse'
+                          : 'bg-[#081C1B] border-sky-500/40 text-sky-200 hover:bg-sky-900/40'
+                      }`}
+                    >
+                      <i className={`fas ${voiceUploading ? 'fa-spinner fa-spin' : isRecVoice ? 'fa-stop' : 'fa-microphone'}`} />
+                      <span>
+                        {voiceUploading
+                          ? 'กำลังบันทึกไฟล์เสียง...'
+                          : isRecVoice
+                            ? `หยุดอัดเสียง (${voiceDuration}/15s)`
+                            : 'กดเพื่ออัดเสียงอวยพรสั้นๆ'}
+                      </span>
+                    </button>
+                  ) : (
+                    <VoiceOrnamentPlayer url={voiceUrl} duration={voiceDuration} label="ลองฟังเสียงที่อัด" />
+                  )}
+                </div>
+
+                <div className="p-3 rounded-xl bg-[#040D0E] border border-[#1E3A5F] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-amber-200 flex items-center gap-1.5">
+                      <i className="fas fa-paint-brush text-amber-400"></i>
+                      สติกเกอร์วาดเอง (Doodle • ไม่บังคับ)
+                    </span>
+                    {doodleDataUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setDoodleDataUrl('')}
+                        className="text-[10px] text-red-400 hover:underline"
+                      >
+                        ลบรูปวาด
+                      </button>
+                    )}
+                  </div>
+
+                  {!doodleDataUrl ? (
+                    <button
+                      type="button"
+                      onClick={() => setDoodleOpen(true)}
+                      className="w-full py-2 rounded-xl text-[11px] font-bold border bg-[#081C1B] border-amber-500/40 text-amber-200 hover:bg-amber-900/30 transition-all flex items-center justify-center gap-2"
+                    >
+                      <i className="fas fa-pencil-alt" />
+                      <span>เปิดกระดานวาดสติกเกอร์</span>
+                    </button>
+                  ) : (
+                    <div className="flex items-center justify-between gap-3 p-2 rounded-xl bg-[#081C1B] border border-amber-400/40">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <img
+                          src={doodleDataUrl}
+                          alt="Doodle preview"
+                          className="w-11 h-11 rounded-lg object-contain bg-[#040D0E] border border-amber-500/30 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-bold text-amber-200 truncate">พร้อมแขวนรูปวาดนี้</div>
+                          <div className="text-[10px] text-slate-400">จะแสดงแทนทรงของประดับบนต้นไม้</div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setDoodleOpen(true)}
+                        className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[10px] font-bold hover:bg-amber-400/25 shrink-0"
+                      >
+                        วาดใหม่
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <button type="submit" disabled={sending || voiceUploading} className="w-full py-3 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs shadow-[0_0_18px_rgba(220,38,38,0.4)] transition-all flex items-center justify-center gap-2 disabled:opacity-50">
                   <i className={`fas ${sending ? 'fa-spinner fa-spin' : 'fa-gift'}`}></i>
                   {sending ? 'กำลังแขวนบนต้นไม้...' : `แขวนของประดับลงบนต้นที่ ${selectedTreeNum}`}
                 </button>
@@ -2009,6 +2558,13 @@ export default function ChristmasTreePage({
           myGroups={myGroups}
           onShareToBoard={onShareToBoard}
           onShareToChat={onShareToChat}
+        />
+
+        <DoodlePadModal
+          isOpen={doodleOpen}
+          onClose={() => setDoodleOpen(false)}
+          initialDataUrl={doodleDataUrl}
+          onSave={(url) => setDoodleDataUrl(url)}
         />
       </div>
     </div>
@@ -2090,13 +2646,24 @@ export function MyChristmasTreeArchiveModal({ isOpen, onClose, archivedTrees = [
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        <XmasOrnamentSVG shape={orn.shape} colorId={orn.color} size={20} />
+                        {orn.doodleUrl ? (
+                          <img
+                            src={orn.doodleUrl}
+                            alt="Doodle ornament"
+                            className="w-6 h-6 rounded-full object-contain bg-[#081C1B] border border-amber-500/30 shrink-0"
+                          />
+                        ) : (
+                          <XmasOrnamentSVG shape={orn.shape} colorId={orn.color} size={20} />
+                        )}
                         <span className="font-bold text-white truncate">{orn.isAnonymous ? 'ผู้ส่งนิรนาม' : orn.senderName}</span>
                         {orn.isGuest && <span className="text-[9px] px-1.5 py-0.5 rounded bg-sky-950 text-sky-300">Guest</span>}
                       </div>
                       <span className="text-[9px] text-slate-500 font-mono shrink-0">{orn.createdAt}</span>
                     </div>
                     <p className="text-slate-200 whitespace-pre-line leading-relaxed break-words">{orn.message}</p>
+                    {orn.voiceUrl && (
+                      <VoiceOrnamentPlayer url={orn.voiceUrl} duration={orn.voiceDuration} />
+                    )}
                   </div>
                 ))
               )}
